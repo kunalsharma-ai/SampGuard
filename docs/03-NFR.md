@@ -33,7 +33,7 @@ SampGuard is the front door to every product. If it is down, every app is down; 
 | ID | Requirement |
 |---|---|
 | NFR-AV-01 | Availability target **99.9%** monthly for login and token endpoints (≈ 43 min downtime/month); 99.95% target after year 1. |
-| NFR-AV-02 | Stateless API nodes (≥ 2) behind a load balancer; MongoDB replica set (3 nodes); Redis with persistence/replica. |
+| NFR-AV-02 | Stateless API nodes (≥ 2) behind a load balancer; MongoDB replica set (3 nodes); Redis with persistence/replica. The base Compose stack runs single-node data services; HA uses managed/multi-node MongoDB and scaled `server` replicas (no `container_name`, so `docker compose up --scale server=2` works). |
 | NFR-AV-03 | Zero-downtime deployments (rolling or blue-green); DB migrations backward compatible. |
 | NFR-AV-04 | Apps must keep validating already-issued access tokens offline via cached JWKS, so a short IdP outage does not log everyone out. |
 | NFR-AV-05 | Backups: MongoDB point-in-time or at least every 6 h snapshots + daily full; encrypted; restore tested monthly. **RPO ≤ 1 h, RTO ≤ 4 h.** |
@@ -95,7 +95,9 @@ SampGuard is the front door to every product. If it is down, every app is down; 
 
 | ID | Requirement |
 |---|---|
-| NFR-OP-01 | Docker images for `server`, `console`, `workspace`; docker-compose for dev; production manifests for chosen host. |
+| NFR-OP-01 | Multi-stage Docker images for `server`, `console`, `workspace` with `development` and `production` stages, selected by `APP_ENV` in `.env`. One `compose.yaml` for all environments ([ADR 0001](adr/0001-docker-compose-topology.md)). |
+| NFR-OP-06 | Network exposure: only the gateway service `sampguard` joins the externally managed `publicweb` network; no service publishes a port; all services share the project network `sampguard`; no `container_name`; TLS terminated by the external reverse proxy. |
+| NFR-OP-07 | Containers run as non-root where the image allows, with `no-new-privileges`, dropped capabilities for app services, read-only gateway filesystem, health checks and log rotation. |
 | NFR-OP-02 | Environments: dev, staging (with sandbox apps), production. |
 | NFR-OP-03 | CI/CD: lint, test, build, scan, deploy; manual approval for production. |
 | NFR-OP-04 | Documented rollback procedure; previous image retained. |

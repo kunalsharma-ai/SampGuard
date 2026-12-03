@@ -25,6 +25,12 @@ Technical and process recommendations for building and running SampGuard. Each i
 | R-12 | `@node-saml/node-saml` / `@node-saml/passport-saml` | ✅ | Maintained successor of `passport-saml` |
 | R-13 | `@simplewebauthn/*` for passkeys | 🔵 M5 | Most-used WebAuthn library for Node |
 | R-14 | Record every stack decision as an **ADR** in `docs/adr/` | ✅ | Future team knows *why* |
+| R-15 | **Docker Compose topology** per [ADR 0001](adr/0001-docker-compose-topology.md): nginx gateway `sampguard` is the only service on external `publicweb`; no published ports; project network `sampguard`; no `container_name`; TLS at the external reverse proxy | ✅ | Minimal attack surface, same layout in dev and prod |
+| R-16 | **Multi-stage Dockerfiles**, stage chosen by `APP_ENV` in `.env`; dev live reload via optional `compose.dev.yaml` overlay (`COMPOSE_FILE`) | ✅ | One Dockerfile per app, no dev/prod drift |
+| R-17 | Path-based routing on one origin: `/` workspace, `/admin/` console, `/api/` `/oidc/` `/saml/` `/scim/` server; issuer `${PUBLIC_URL}/oidc` | ✅ | No CORS, first-party cookies, one TLS certificate |
+| R-18 | Optional second `internal: true` network for MongoDB/Redis/NATS (blocks their outbound internet) | 🔵 | Extra isolation; needs ADR change because ADR 0001 mandates one project network |
+| R-19 | Managed or multi-node MongoDB for production HA; Compose MongoDB is a single-node replica set | 🔵 GA | Removes single point of failure |
+| R-20 | Build images in CI, tag by git SHA, push to a private registry; servers pull instead of building | 🔵 M6 | Faster, reproducible deploys and easy rollback |
 
 ## 2. Security recommendations
 
@@ -65,8 +71,8 @@ Technical and process recommendations for building and running SampGuard. Each i
 | # | Question | Default if no answer |
 |---|---|---|
 | D-01 | Hybrid (Passport + `oidc-provider`) vs pure Passport + custom JWT | Hybrid |
-| D-02 | Hosting provider (AWS / VPS / Hostinger) | Docker on a VPS with managed MongoDB |
-| D-03 | Email provider (SMTP / SES / Zoho) | SMTP via provider of choice; Mailpit locally |
+| D-02 | Hosting provider (AWS / VPS / Hostinger) | Docker Compose host with existing `publicweb` reverse proxy |
+| D-03 | Email provider (SMTP / SES / Zoho) | SMTP via provider of choice |
 | D-04 | Login domain | `accounts.sampledge.com` |
 | D-05 | Data residency | India region |
 | D-06 | Manual vs auto-approval rules | Manual for all at launch |

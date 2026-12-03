@@ -12,6 +12,8 @@
 | 8 | [Recommendations](08-recommendations.md) | Agreed tech decisions, security advice, open decisions |
 | 9 | [Developer Guide](09-developer-guide.md) | Setup, structure, adding APIs/connectors, connecting apps, testing, deployment |
 
+Architecture decisions: [`adr/`](adr/) — [ADR 0001 Docker Compose topology](adr/0001-docker-compose-topology.md).
+
 AI coding agents: read [`../AGENTS.md`](../AGENTS.md) before changing code.
 
 **Traceability:** Use cases reference FR IDs; milestones list the FR/NFR IDs they deliver; tests should reference the same IDs.
@@ -25,3 +27,4 @@ AI coding agents: read [`../AGENTS.md`](../AGENTS.md) before changing code.
 | 2026-12-03 | 0.1 | Initial draft of PRD, FRD, NFR, use cases, sequence diagrams, milestones, comparison |
 | 2026-12-03 | 0.2 | Product named **SampGuard** (was working title "Sampledge ID") |
 | 2026-12-03 | 0.3 | Added AGENTS.md, Recommendations, Developer Guide; stack updated (Passport.js, express-web-tools, NATS) |
+| 2026-12-03 | 0.4 | Docker Compose setup (gateway-only exposure, `publicweb`, multi-stage images via `APP_ENV`); ADR 0001; Developer Guide, NFR, Recommendations, AGENTS, README updated |

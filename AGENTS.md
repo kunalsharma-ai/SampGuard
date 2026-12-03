@@ -18,8 +18,11 @@ console/     Admin Console — React + Vite + TypeScript
 workspace/   Super Workspace (end-user portal) — React + Vite + TypeScript
 sdk/node/    @sampledge/sampguard-express
 sdk/react/   @sampledge/sampguard-react
-deploy/      Dockerfiles, docker-compose, reverse-proxy samples
-docs/        PRD, FRD, NFR, use cases, sequence diagrams, milestones, guides
+deploy/      gateway nginx config, mongo init script
+docs/        PRD, FRD, NFR, use cases, sequence diagrams, milestones, guides, ADRs
+compose.yaml       all services (Docker Compose)
+compose.dev.yaml   development overlay (source mounts for live reload)
+.env.example       every variable Compose needs (placeholders only)
 ```
 
 No monorepo tooling (no Turbo, Nx, npm/yarn/pnpm workspaces). Each folder has its own `package.json` and `package-lock.json`.
@@ -90,16 +93,27 @@ No monorepo tooling (no Turbo, Nx, npm/yarn/pnpm workspaces). Each folder has it
 - Delete migrations, audit logs or test cases to make things pass.
 - Commit generated `dist/`, `node_modules/`, `.env`, keys or JWKS files.
 
-## 8. Useful commands
+## 8. Docker & Compose rules (see `docs/adr/0001-docker-compose-topology.md`)
+
+1. **Only the gateway service `sampguard` may join the external `publicweb` network.** No other service is externally reachable.
+2. **Never add `ports:`** to any service — not even "temporarily" in committed files.
+3. All services use the project network **`sampguard`** (explicit `name: sampguard`).
+4. **Never create, modify or add a fallback for `publicweb`** — it is managed externally (`external: true`).
+5. **No TLS/certificates** in this project — the reverse proxy on `publicweb` terminates TLS.
+6. **Never add `container_name`** to any service.
+7. Every Dockerfile is **multi-stage** with `development` and `production` stages; Compose selects it with `target: ${APP_ENV:-production}`.
+8. Production images run as non-root (uid 1000), contain no dev dependencies, no source maps with secrets, no `.env`.
+9. New environment variables: add to `.env.example` (placeholder), to the service's `environment:` in `compose.yaml` (only the services that need it), to `server/src/config`, and to the Developer Guide §4.
+10. Validate before committing: `docker compose config -q` with both `APP_ENV=development` and `APP_ENV=production`.
+
+## 9. Useful commands
 
 ```bash
-# start dependencies (MongoDB replica set, Redis, NATS, Mailpit)
-docker compose -f deploy/docker-compose.dev.yml up -d
-
-# server
-cd server && npm ci && npm run dev        # http://localhost:4000
-
-# admin console / workspace
-cd console && npm ci && npm run dev       # http://localhost:5173
-cd workspace && npm ci && npm run dev     # http://localhost:5174
+cp .env.example .env               # then fill values; APP_ENV=development for dev
+docker compose up -d --build       # start everything (no ports; open via reverse proxy on publicweb)
+docker compose ps                  # health status
+docker compose logs -f server
+docker compose exec server npm test
+docker compose exec server npm run lint
+docker compose config -q           # validate compose + .env
 ```
