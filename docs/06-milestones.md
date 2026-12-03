@@ -24,6 +24,10 @@ gantt
   M7 Remaining apps migrated          :m7, after m6, 14d
 ```
 
+## Status (3 Dec 2026)
+
+v0.1 delivers most of **M1** (core OIDC, password login, entitlements, audit), **M2** (Console and Super Workspace) and **M3** (website onboarding). Remaining M1 items: MFA, email OTP, Google/Microsoft, forgot-password. Details: [Implementation Status](10-implementation-status.md).
+
 ## Milestone details
 
 ### M0 — Discovery & design (≈ 1 week)

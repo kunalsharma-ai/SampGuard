@@ -34,7 +34,7 @@ No monorepo tooling (no Turbo, Nx, npm/yarn/pnpm workspaces). Each folder has it
 | Runtime | Node.js 24, TypeScript (strict) | plain JS in `server/` |
 | HTTP | Express | Fastify/Nest (unless ADR) |
 | DB | MongoDB + Mongoose | raw driver for app models |
-| Admin CRUD | `express-web-tools` (`CrudController`, `CrudRouter`, `MongooseModel`) — **pinned exact version** | its JWT / bcrypt helpers |
+| Admin CRUD | `express-web-tools` (`CrudController`, `MongooseModel`) — **pinned exact version**, always via `server/src/lib/crud.ts` (new controller per request) | its JWT / bcrypt helpers, a shared `CrudController` instance, `CrudRoutes` |
 | OIDC / tokens | `oidc-provider` (panva) | `jsonwebtoken` for issuing user/app tokens, hand-written `/token` or `/authorize` |
 | Login methods | Passport.js strategies (local, Google, Microsoft, `@node-saml/passport-saml`, `passport-ldapauth`) or the direct libs listed in the guide | deprecated `ldapjs`, unmaintained strategies |
 | Passwords | `argon2` (Argon2id) | bcrypt/bcryptjs for new hashes, MD5/SHA*, reversible encryption |
@@ -43,7 +43,7 @@ No monorepo tooling (no Turbo, Nx, npm/yarn/pnpm workspaces). Each folder has it
 | Events | NATS JetStream (native protocol); signed webhooks for external apps | MQTT for service-to-service |
 | Validation | `zod` | ad-hoc `if` checks on request bodies |
 | Logging | `pino` | `console.log` in committed code |
-| Frontend | React + Vite + React Router (browser routing), Tailwind, shadcn/ui | Next.js, hash routing |
+| Frontend | React + Vite + React Router (browser routing), Tailwind (shadcn/ui when needed), `oidc-client-ts` for SPA sign-in | Next.js, hash routing, tokens in localStorage |
 | Tests | Vitest, Supertest, Playwright, OpenID conformance suite | — |
 
 ## 4. Non-negotiable security rules
@@ -54,7 +54,7 @@ No monorepo tooling (no Turbo, Nx, npm/yarn/pnpm workspaces). Each folder has it
 4. **Never** disable or weaken: PKCE, `state`/`nonce` checks, exact redirect-URI matching, signature verification (JWT and SAML), TLS verification, CSRF protection, rate limiting.
 5. **Never** add the implicit grant or the password (ROPC) grant.
 6. Error messages on login, reset and registration must not reveal whether an account exists.
-7. Client secrets: show once, store hashed. Integration secrets (SMTP, LDAP bind, SAML keys): encrypt with AES-256-GCM using the master key.
+7. Client secrets: show once, store hashed (SHA-256; see `compareClientSecret` in `server/src/oidc/provider.ts`). Integration secrets (SMTP, LDAP bind, SAML keys): encrypt with AES-256-GCM using the master key.
 8. Any change to token claims must be **additive** within a major version.
 9. Every admin/state-changing action writes an `AuditEvent`.
 10. When unsure about a security decision, **stop and ask** — do not guess.

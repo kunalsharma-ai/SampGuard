@@ -10,7 +10,7 @@ SampGuard is the central identity and access platform for SampForce, SampBidx, S
 - **Super Workspace**: the client-facing launcher that shows every app a user is entitled to
 - **Website onboarding**: sign-ups from sampledge.com land in an approval queue and become accounts with app access
 
-> Status: **Documentation / design phase.** Docker setup is in place; application code starts in milestone M1. See [`docs/`](docs/README.md).
+> Status: **v0.1** — identity server, Admin Console and Super Workspace are implemented. See [Implementation Status](docs/10-implementation-status.md) for what is built, verified and next. See [`docs/`](docs/README.md).
 
 ## Documentation
 
@@ -25,6 +25,7 @@ SampGuard is the central identity and access platform for SampForce, SampBidx, S
 | 7 | [Comparison & Positioning](docs/07-comparison.md) | How SampGuard compares with Keycloak, Auth0, Okta, Zitadel, etc. |
 | 8 | [Recommendations](docs/08-recommendations.md) | Tech decisions, security advice, open decisions |
 | 9 | [Developer Guide](docs/09-developer-guide.md) | How to set up, build, extend and connect apps |
+| 10 | [Implementation Status & API](docs/10-implementation-status.md) | What v0.1 contains, API reference, first-run checklist |
 | – | [AGENTS.md](AGENTS.md) | Rules for AI coding agents working in this repo |
 
 Diagrams use [Mermaid](https://mermaid.js.org/) and render directly on GitHub.
@@ -72,10 +73,19 @@ sampguard/
 Prerequisite: the external Docker network `publicweb` with a reverse proxy on it (managed outside this project; it terminates TLS and forwards to `http://sampguard:8080`).
 
 ```bash
-cp .env.example .env        # set APP_ENV (development | production), PUBLIC_URL and all secrets
+cp .env.example .env        # set APP_ENV, PUBLIC_URL, all secrets, SMTP and BOOTSTRAP_ADMIN_*
 docker compose up -d --build
 docker compose ps           # wait until services are healthy
 ```
+
+Then open `PUBLIC_URL/admin/` and sign in with the bootstrap admin. Full checklist: [Implementation Status §5](docs/10-implementation-status.md#5-first-run-checklist-on-the-server).
+
+| URL | What |
+|---|---|
+| `/` | Super Workspace — app launcher; also the sign-in screen for every app |
+| `/register` | Website sign-up form (link it from sampledge.com) |
+| `/admin/` | Admin Console |
+| `/oidc/.well-known/openid-configuration` | OIDC discovery for connecting apps |
 
 Only the gateway service `sampguard` is attached to `publicweb`; no service publishes a port. Details: [Developer Guide §2 and §12](docs/09-developer-guide.md) and [ADR 0001](docs/adr/0001-docker-compose-topology.md).
 
