@@ -10,7 +10,7 @@ SampGuard is the central identity and access platform for SampForce, SampBidx, S
 - **Super Workspace**: the client-facing launcher that shows every app a user is entitled to
 - **Website onboarding**: sign-ups from sampledge.com land in an approval queue and become accounts with app access
 
-> Status: **Documentation / design phase.** No application code yet. See [`docs/`](docs/README.md).
+> Status: **Documentation / design phase.** Docker setup is in place; application code starts in milestone M1. See [`docs/`](docs/README.md).
 
 ## Documentation
 
@@ -23,6 +23,9 @@ SampGuard is the central identity and access platform for SampForce, SampBidx, S
 | 5 | [Sequence Diagrams](docs/05-sequence-diagrams.md) | Mermaid diagrams for every key flow |
 | 6 | [Milestones](docs/06-milestones.md) | Phased delivery plan with exit criteria |
 | 7 | [Comparison & Positioning](docs/07-comparison.md) | How SampGuard compares with Keycloak, Auth0, Okta, Zitadel, etc. |
+| 8 | [Recommendations](docs/08-recommendations.md) | Tech decisions, security advice, open decisions |
+| 9 | [Developer Guide](docs/09-developer-guide.md) | How to set up, build, extend and connect apps |
+| – | [AGENTS.md](AGENTS.md) | Rules for AI coding agents working in this repo |
 
 Diagrams use [Mermaid](https://mermaid.js.org/) and render directly on GitHub.
 
@@ -32,14 +35,15 @@ Aligned with the Sampledge engineering standard:
 
 | Layer | Choice |
 |---|---|
-| Identity server / API | Node.js 24, Express, `oidc-provider` (OpenID Certified), APIs under `/api/v1` |
-| Admin Console & Super Workspace | React + Vite, browser routing |
-| Database | MongoDB (replica set); Redis for sessions, rate limits and short-lived codes |
-| SAML | `@node-saml/node-saml` / `samlify` |
-| LDAP / AD | `ldapts` client |
-| Passkeys | `@simplewebauthn/server` |
+| Identity server / API | Node.js 24, Express, TypeScript, `oidc-provider` (OpenID Certified) for tokens, APIs under `/api/v1` |
+| Login methods | Passport.js strategies (local, Google, Microsoft, SAML, LDAP) |
+| Admin CRUD | `express-web-tools` (pinned version) |
+| Admin Console & Super Workspace | React + Vite + TypeScript, browser routing |
+| Database | MongoDB + Mongoose (replica set); Redis for sessions, rate limits and short-lived codes |
+| Events | NATS JetStream; signed webhooks for external apps |
+| SAML / LDAP / Passkeys | `@node-saml/passport-saml`, `ldapts` / `passport-ldapauth`, `@simplewebauthn/server` |
 | Password hashing | Argon2id |
-| Deployment | Separate Docker containers for frontend and backend; no monorepo tooling |
+| Deployment | Docker Compose: nginx gateway `sampguard` (only service on external `publicweb` network), multi-stage images (`development` / `production` via `APP_ENV`), no published ports; no monorepo tooling |
 
 ## Planned repository layout
 
@@ -52,10 +56,28 @@ sampguard/
 ├── sdk/
 │   ├── node/             # @sampledge/sampguard-express middleware
 │   └── react/            # @sampledge/sampguard-react login helper
-├── deploy/               # Dockerfiles, compose, nginx samples
+├── deploy/
+│   ├── gateway/          # nginx gateway config (only public entry point)
+│   └── mongo/            # MongoDB init script (least-privilege app user)
+├── compose.yaml          # Docker Compose: all services, no published ports
+├── compose.dev.yaml      # development overlay (live reload)
+├── .env.example
+├── AGENTS.md
 ├── README.md
 └── .gitignore
 ```
+
+## Quick start (Docker Compose)
+
+Prerequisite: the external Docker network `publicweb` with a reverse proxy on it (managed outside this project; it terminates TLS and forwards to `http://sampguard:8080`).
+
+```bash
+cp .env.example .env        # set APP_ENV (development | production), PUBLIC_URL and all secrets
+docker compose up -d --build
+docker compose ps           # wait until services are healthy
+```
+
+Only the gateway service `sampguard` is attached to `publicweb`; no service publishes a port. Details: [Developer Guide §2 and §12](docs/09-developer-guide.md) and [ADR 0001](docs/adr/0001-docker-compose-topology.md).
 
 ## Licence
 

@@ -1,0 +1,21 @@
+# Development overlay — live reload by mounting source code.
+# Activated from .env with:
+#   APP_ENV=development
+#   COMPOSE_FILE=compose.yaml:compose.dev.yaml
+# Adds no ports and no networks; same rules as compose.yaml.
+
+services:
+  server:
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+
+  console:
+    volumes:
+      - ./console:/app
+      - /app/node_modules
+
+  workspace:
+    volumes:
+      - ./workspace:/app
+      - /app/node_modules

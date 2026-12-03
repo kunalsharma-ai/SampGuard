@@ -1,0 +1,198 @@
+# SampGuard — Docker Compose
+#
+# Rules (see docs/09-developer-guide.md §12 and docs/adr/0001-docker-compose-topology.md):
+#   - Only the gateway service ("sampguard") is reachable from outside, via the
+#     externally managed "publicweb" network. No service publishes a port.
+#   - All services talk over one project network named "sampguard".
+#   - No container_name on any service.
+#   - Build stage (development | production) is chosen by APP_ENV in .env.
+#   - TLS is terminated by the reverse proxy on "publicweb"; nothing here handles certificates.
+
+name: sampguard
+
+x-common: &common
+  restart: unless-stopped
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+  networks:
+    - sampguard
+
+services:
+  # ───────────────────────── Gateway (only public entry point) ─────────────────────────
+  sampguard:
+    <<: *common
+    image: nginxinc/nginx-unprivileged:1.28-alpine
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    volumes:
+      - ./deploy/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/gateway/proxy-headers.conf:/etc/nginx/proxy-headers.conf:ro
+    networks:
+      - sampguard
+      - publicweb
+    depends_on:
+      server:
+        condition: service_healthy
+      console:
+        condition: service_started
+      workspace:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/gateway-health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # ───────────────────────── Identity server + Admin API ─────────────────────────
+  server:
+    <<: *common
+    build:
+      context: ./server
+      target: ${APP_ENV:-production}
+    cap_drop: [ALL]
+    environment:
+      NODE_ENV: ${APP_ENV:-production}
+      PORT: "4000"
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL is required}
+      ISSUER_URL: ${PUBLIC_URL}/oidc
+      TRUST_PROXY: "2"
+      MONGODB_URI: mongodb://${MONGO_APP_USER:?required}:${MONGO_APP_PASSWORD:?required}@mongo:27017/${MONGO_APP_DB:-sampguard}?replicaSet=rs0&authSource=${MONGO_APP_DB:-sampguard}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
+      NATS_URL: nats://nats:4222
+      NATS_TOKEN: ${NATS_TOKEN:?NATS_TOKEN is required}
+      MASTER_KEY: ${MASTER_KEY:?MASTER_KEY is required}
+      COOKIE_SECRETS: ${COOKIE_SECRETS:?COOKIE_SECRETS is required}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      CAPTCHA_SECRET: ${CAPTCHA_SECRET:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ───────────────────────── Admin Console (served under /admin/) ─────────────────────────
+  console:
+    <<: *common
+    build:
+      context: ./console
+      target: ${APP_ENV:-production}
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/admin/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ───────────────────────── Super Workspace + login UI (served under /) ─────────────────────────
+  workspace:
+    <<: *common
+    build:
+      context: ./workspace
+      target: ${APP_ENV:-production}
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ───────────────────────── MongoDB (single-node replica set, auth + keyfile) ─────────────────────────
+  mongo:
+    <<: *common
+    image: mongo:8.0
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -e
+        KEY=/data/configdb/replica.key
+        if [ ! -f "$$KEY" ]; then head -c 756 /dev/urandom | base64 -w 0 > "$$KEY"; fi
+        chmod 400 "$$KEY" && chown 999:999 "$$KEY"
+        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile "$$KEY" --bind_ip_all
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME is required}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD is required}
+      MONGO_APP_DB: ${MONGO_APP_DB:-sampguard}
+      MONGO_APP_USER: ${MONGO_APP_USER}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - ./deploy/mongo/init-app-user.js:/docker-entrypoint-initdb.d/10-init-app-user.js:ro
+    healthcheck:
+      # Also initiates the replica set on first start.
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin --eval
+          "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }"
+          | grep -q 1
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 40s
+
+  # ───────────────────────── Redis (sessions, OTP, rate limits) ─────────────────────────
+  redis:
+    <<: *common
+    image: redis:7.4-alpine
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ───────────────────────── NATS JetStream (events) ─────────────────────────
+  nats:
+    <<: *common
+    image: nats:2.11-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222", "--auth", "${NATS_TOKEN}"]
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8222/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  sampguard:
+    name: sampguard
+  publicweb:
+    external: true
+
+volumes:
+  mongo-data:
+  mongo-config:
+  redis-data:
+  nats-data:
