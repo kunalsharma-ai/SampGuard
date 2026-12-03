@@ -1,0 +1,22 @@
+# SampGuard — Documentation
+
+| # | Document | Read when |
+|---|---|---|
+| 1 | [PRD](01-PRD.md) | You want the why, scope, personas and success metrics |
+| 2 | [FRD](02-FRD.md) | You are building or testing a feature (IDs like `FR-AUTH-02`) |
+| 3 | [NFR](03-NFR.md) | Security, performance, availability, compliance targets |
+| 4 | [Use Cases](04-use-cases.md) | Actor-by-actor behaviour and alternate flows |
+| 5 | [Sequence Diagrams](05-sequence-diagrams.md) | Exact message flows: OIDC, SAML, LDAP, logout, onboarding |
+| 6 | [Milestones](06-milestones.md) | Delivery phases, exit criteria, roadmap |
+| 7 | [Comparison](07-comparison.md) | How we compare to Keycloak, Auth0, Okta, Zitadel, etc. |
+
+**Traceability:** Use cases reference FR IDs; milestones list the FR/NFR IDs they deliver; tests should reference the same IDs.
+
+**Change process:** Update the document version/date at the top, and add a line to the change log below.
+
+## Change log
+
+| Date | Version | Change |
+|---|---|---|
+| 2026-12-03 | 0.1 | Initial draft of PRD, FRD, NFR, use cases, sequence diagrams, milestones, comparison |
+| 2026-12-03 | 0.2 | Product named **SampGuard** (was working title "Sampledge ID") |
