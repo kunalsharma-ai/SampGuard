@@ -9,6 +9,10 @@
 | 5 | [Sequence Diagrams](05-sequence-diagrams.md) | Exact message flows: OIDC, SAML, LDAP, logout, onboarding |
 | 6 | [Milestones](06-milestones.md) | Delivery phases, exit criteria, roadmap |
 | 7 | [Comparison](07-comparison.md) | How we compare to Keycloak, Auth0, Okta, Zitadel, etc. |
+| 8 | [Recommendations](08-recommendations.md) | Agreed tech decisions, security advice, open decisions |
+| 9 | [Developer Guide](09-developer-guide.md) | Setup, structure, adding APIs/connectors, connecting apps, testing, deployment |
+
+AI coding agents: read [`../AGENTS.md`](../AGENTS.md) before changing code.
 
 **Traceability:** Use cases reference FR IDs; milestones list the FR/NFR IDs they deliver; tests should reference the same IDs.
 
@@ -20,3 +24,4 @@
 |---|---|---|
 | 2026-12-03 | 0.1 | Initial draft of PRD, FRD, NFR, use cases, sequence diagrams, milestones, comparison |
 | 2026-12-03 | 0.2 | Product named **SampGuard** (was working title "Sampledge ID") |
+| 2026-12-03 | 0.3 | Added AGENTS.md, Recommendations, Developer Guide; stack updated (Passport.js, express-web-tools, NATS) |
