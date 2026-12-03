@@ -14,7 +14,7 @@ Technical and process recommendations for building and running SampGuard. Each i
 | R-01 | Node.js 24 + Express + **TypeScript (strict)** for `server/` | ✅ | Team standard; types catch auth bugs early |
 | R-02 | MongoDB + **Mongoose** (3-node replica set) | ✅ | Team standard; replica set gives transactions + failover |
 | R-03 | `express-web-tools` for Admin API CRUD, **version pinned exactly**, code reviewed before upgrades; **its JWT/bcrypt helpers not used** | ✅ | Standardised CRUD, less boilerplate. Package is young (first release Feb 2026) with a single maintainer, so pin and review |
-| R-04 | **Hybrid auth:** Passport.js strategies for *how users log in*; `oidc-provider` for *issuing tokens to apps* (JWT, RS256/ES256) | 🟡 | Keeps Passport for the team while getting certified, complete OIDC (SSO, refresh rotation, logout everywhere, discovery, JWKS). Pure Passport + hand-made JWT would mean writing the riskiest code ourselves and would not be full OIDC |
+| R-04 | **Hybrid auth:** Passport.js strategies for *how users log in*; `oidc-provider` for *issuing tokens to apps* (JWT, RS256/ES256) | ✅ (implemented in v0.1) | Keeps Passport for the team while getting certified, complete OIDC (SSO, refresh rotation, logout everywhere, discovery, JWKS). Pure Passport + hand-made JWT would mean writing the riskiest code ourselves and would not be full OIDC |
 | R-05 | Argon2id for passwords | ✅ | Current best practice (OWASP); resistant to GPU cracking |
 | R-06 | Redis for sessions, OTP, rate limiting, lockouts | ✅ | Fast, TTL-based; required by `oidc-provider` adapter pattern |
 | R-07 | **NATS JetStream** (native protocol) for internal events; signed webhooks for external apps | ✅ | Durable, fast event delivery to Samp* apps. MQTT only if IoT/mobile clients need direct events later |
@@ -30,6 +30,8 @@ Technical and process recommendations for building and running SampGuard. Each i
 | R-17 | Path-based routing on one origin: `/` workspace, `/admin/` console, `/api/` `/oidc/` `/saml/` `/scim/` server; issuer `${PUBLIC_URL}/oidc` | ✅ | No CORS, first-party cookies, one TLS certificate |
 | R-18 | Optional second `internal: true` network for MongoDB/Redis/NATS (blocks their outbound internet) | 🔵 | Extra isolation; needs ADR change because ADR 0001 mandates one project network |
 | R-19 | Managed or multi-node MongoDB for production HA; Compose MongoDB is a single-node replica set | 🔵 GA | Removes single point of failure |
+| R-21 | `express-web-tools` usage rules: (a) a **new `CrudController` per request** — it stores the request on the instance, so a shared instance mixes users between concurrent requests; (b) declare `created`/`updated`/`deleted` audit fields in schemas — the library writes them but does not define them, so Mongoose would drop them; (c) schema options such as `toJSON` are dropped by `MongooseModel`; (d) set `logpath` (done in the Dockerfile) — the library writes a log file at import and **crashes the process** if it cannot. Report (a) and (d) to the library author | ✅ | Found while integrating 1.0.24 |
+| R-22 | Frontends use Tailwind CSS only for now; add shadcn/ui components when the UI grows | ✅ | Keeps bundles small (≈ 125 KB gzipped) |
 | R-20 | Build images in CI, tag by git SHA, push to a private registry; servers pull instead of building | 🔵 M6 | Faster, reproducible deploys and easy rollback |
 
 ## 2. Security recommendations
@@ -70,7 +72,7 @@ Technical and process recommendations for building and running SampGuard. Each i
 
 | # | Question | Default if no answer |
 |---|---|---|
-| D-01 | Hybrid (Passport + `oidc-provider`) vs pure Passport + custom JWT | Hybrid |
+| D-01 | Hybrid (Passport + `oidc-provider`) vs pure Passport + custom JWT | Hybrid — implemented in v0.1 |
 | D-02 | Hosting provider (AWS / VPS / Hostinger) | Docker Compose host with existing `publicweb` reverse proxy |
 | D-03 | Email provider (SMTP / SES / Zoho) | SMTP via provider of choice |
 | D-04 | Login domain | `accounts.sampledge.com` |

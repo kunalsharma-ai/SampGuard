@@ -1,8 +1,8 @@
 # Developer Guide — SampGuard
 
-Version 0.2 · 3 Dec 2026 · For: SampGuard core developers **and** developers connecting Samp* apps.
+Version 0.3 · 3 Dec 2026 · For: SampGuard core developers **and** developers connecting Samp* apps.
 
-> Status: the codebase is being scaffolded. Commands and paths below describe the agreed structure; they become runnable as each milestone lands (see [Milestones](06-milestones.md)).
+> Status: v0.1 is implemented (see [Implementation Status](10-implementation-status.md)). Some features referenced below (SDKs, more login methods) are planned and marked as such.
 
 **Contents**
 1. Prerequisites
@@ -61,6 +61,8 @@ Edit `.env`:
 APP_ENV=development                              # or production
 COMPOSE_FILE=compose.yaml:compose.dev.yaml       # development only: live reload (source mounts)
 PUBLIC_URL=https://sampguard.localhost           # the URL your reverse proxy serves
+BOOTSTRAP_ADMIN_EMAIL=you@example.com            # first super admin (created once)
+BOOTSTRAP_ADMIN_PASSWORD=<10+ characters>        # remove after first sign-in
 # fill every "change-me" value (openssl rand -base64 32)
 ```
 
@@ -84,7 +86,6 @@ Open `PUBLIC_URL` in the browser (through the reverse proxy).
 
 ```bash
 docker compose exec server npm test              # run server tests inside the container
-docker compose exec server npm run seed          # seed super admin + Samp* apps + sandbox users
 docker compose exec server sh                    # shell in the server container
 docker compose exec mongo mongosh -u "$MONGO_ROOT_USERNAME" -p --authenticationDatabase admin
 docker compose exec redis redis-cli ping
@@ -150,6 +151,7 @@ There is **one `.env` file at the repository root**, read by Docker Compose (tem
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | server | Transactional email |
 | `CAPTCHA_SECRET` | server | Turnstile / reCAPTCHA |
 | `LOG_LEVEL` | server | `info` by default |
+| `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` | server | Creates the first super admin on start-up if none exists. Remove the password after first sign-in |
 
 Compose builds these server variables itself: `ISSUER_URL`, `MONGODB_URI` (with `replicaSet=rs0`), `REDIS_URL`, `NATS_URL`, `PORT=4000`, `TRUST_PROXY=2` (outer reverse proxy + gateway). Missing required values stop `docker compose up` with a clear error.
 
@@ -182,61 +184,68 @@ Full flows: [Sequence Diagrams](05-sequence-diagrams.md).
 
 ## 6. Adding an Admin API resource (express-web-tools)
 
-Use `express-web-tools` for plain CRUD resources (applications, workspaces, templates, registrations). Do **not** use its JWT or bcrypt helpers.
+Use `express-web-tools` (pinned `1.0.24`) for plain CRUD resources (applications, workspaces, registrations). Real examples: `server/src/models/application.ts` and `server/src/modules/admin/applications.ts`.
+
+Rules (see Recommendations R-21):
+- Always go through `crudFor()` in `server/src/lib/crud.ts`: it creates a **new `CrudController` per request** (the library keeps the request on the instance).
+- Declare the audit fields from `models/common.ts` in every schema, and pass `crudConfig`.
+- Do not use the library's `Token`/bcrypt helpers or `CrudRoutes`.
 
 ```ts
-// server/src/modules/email-templates/model.ts
-import { Schema } from 'mongoose';
+// server/src/models/email-template.ts
+import mongoose, { Schema, type InferSchemaType, type Types } from 'mongoose';
 import { MongooseModel } from 'express-web-tools';
+import { auditFields, crudConfig } from './common.js';
 
-export interface IEmailTemplate { key: string; subject: string; html: string; locale: string; }
-
-const schema = new Schema<IEmailTemplate>({
-  key:     { type: String, required: true },
+const schema = new Schema({
+  key: { type: String, required: true },
   subject: { type: String, required: true },
-  html:    { type: String, required: true },
-  locale:  { type: String, default: 'en' },
+  html: { type: String, required: true },
+  ...auditFields,
 });
-schema.index({ key: 1, locale: 1 }, { unique: true });
-
-export const EmailTemplate = new MongooseModel<IEmailTemplate>(
-  'EmailTemplate', schema, null, null,
-  { softDelete: true, auditEnforce: true, timestamps: true, multitenant: false }
-).model();
+export type EmailTemplateFields = InferSchemaType<typeof schema> & { _id: Types.ObjectId };
+export const EmailTemplate = new MongooseModel('email_templates', schema, [[{ key: 1 }, { unique: true }]], null, crudConfig)
+  .model() as unknown as mongoose.Model<EmailTemplateFields>;
 ```
 
 ```ts
-// server/src/modules/email-templates/routes.ts
-import { Router } from 'express';
-import { CrudController } from 'express-web-tools';
-import { EmailTemplate, IEmailTemplate } from './model';
-import { requireAdmin } from '../../middleware/require-admin';
-import { validate } from '../../middleware/validate';
-import { createTemplateSchema, updateTemplateSchema } from './schemas';
+// server/src/modules/admin/email-templates.ts
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { handle, ok, parse } from '../../lib/http.js';
+import { crudFor } from '../../lib/crud.js';
+import { audit } from '../../lib/audit.js';
+import { requireAdmin } from '../../middleware/require-token.js';
+import { EmailTemplate, type EmailTemplateFields } from '../../models/email-template.js';
 
-class EmailTemplateController extends CrudController<IEmailTemplate> {
-  constructor() { super(EmailTemplate); }
+const createSchema = z.object({ key: z.string().min(2).max(60), subject: z.string().min(1).max(200), html: z.string().min(1).max(50_000) });
+
+export function emailTemplatesRouter() {
+  const router = Router();
+  const actor = (req: Request) => String(req.auth!.user._id);
+
+  router.get('/', requireAdmin('read_only'), handle(async (req, res) => {
+    ok(res, await crudFor<EmailTemplateFields>(EmailTemplate, req, actor(req)).list({}, null, { key: 1 }));
+  }));
+
+  router.post('/', requireAdmin('security_admin'), handle(async (req, res) => {
+    const input = parse(createSchema, req.body);
+    const doc = await crudFor<EmailTemplateFields>(EmailTemplate, req, actor(req)).create(input);
+    await audit({ action: 'email_template.created', actorId: actor(req), targetType: 'email_template', targetId: String(doc._id), req });
+    ok(res, doc, undefined, 201);
+  }));
+
+  return router;
 }
-const c = new EmailTemplateController();
-
-export const router = Router()
-  .use(requireAdmin('templates:write'))
-  .get('/',      c.list)                                   // check exact method names in the pinned version
-  .post('/',     validate(createTemplateSchema), c.create)
-  .patch('/:id', validate(updateTemplateSchema), c.update)
-  .delete('/:id', c.remove);
-// mounted at /api/v1/admin/email-templates
+// mount in app.ts: api.use('/admin/email-templates', emailTemplatesRouter());
 ```
 
 Checklist for every new resource:
 - [ ] `zod` schemas for create/update
-- [ ] admin permission guard (`requireAdmin('<resource>:<action>')`)
-- [ ] audit events on create/update/delete
+- [ ] `requireAdmin('<minimum role>')` on every route
+- [ ] audit event on create/update/delete
 - [ ] indexes for unique fields and common filters
-- [ ] OpenAPI entry
-- [ ] tests (list/create/update/delete + permission denied)
-
-> The method names (`list`, `create`, …) shown above are illustrative. Check the exported API of the **pinned** `express-web-tools` version and keep a thin wrapper in `server/src/lib/crud.ts` so an upgrade only touches one file.
+- [ ] tests and an entry in [Implementation Status §4](10-implementation-status.md#4-api-reference-v1)
 
 ## 7. Adding a new login method (connector)
 
@@ -292,42 +301,70 @@ External apps receive the same events as **webhooks**: `POST` JSON, header `X-Sa
 
 ## 9. Connecting an application to SampGuard
 
-1. Admin Console → **Applications → + Add Application** → copy Client ID + Secret (shown once).
-2. Add redirect URI, e.g. `https://sampforce.sampledge.com/auth/callback`.
-3. In the app (Express):
+SampGuard is standard OpenID Connect, so any certified OIDC library works. The `@sampledge/sampguard-*` SDKs are planned for M4; until then use `openid-client` (Node), `passport-openidconnect`, or `oidc-client-ts` (browser).
 
-```bash
-npm i @sampledge/sampguard-express
+1. Admin Console → **Applications** → open the app (or **+ Add Application**) → set its redirect URI, e.g. `https://sampforce.sampledge.com/auth/callback` → **Generate secret** (web apps) → status **active**.
+2. Give workspaces access: **Workspaces → (company) → Grant access** (choose the app and a role).
+3. Configure the app:
+
+```dotenv
+SAMPGUARD_ISSUER=https://accounts.sampledge.com/oidc
+SAMPGUARD_CLIENT_ID=sampforce
+SAMPGUARD_CLIENT_SECRET=<shown once in the console>
+SAMPGUARD_SCOPE=openid profile email entitlements access
 ```
+
+4. Express example with `openid-client` (v6):
 
 ```ts
-import express from 'express';
-import { sampguard, requireAuth, requireRole } from '@sampledge/sampguard-express';
+import * as oidc from 'openid-client';
 
-const app = express();
-app.use(sampguard({
-  issuer: process.env.SAMPGUARD_ISSUER!,          // https://accounts.sampledge.com/oidc
-  clientId: process.env.SAMPGUARD_CLIENT_ID!,
-  clientSecret: process.env.SAMPGUARD_CLIENT_SECRET!,
-  redirectUri: process.env.SAMPGUARD_REDIRECT_URI!,
-  scopes: ['openid', 'profile', 'email', 'entitlements'],
-}));                                               // adds /auth/login, /auth/callback, /auth/logout, back-channel logout
+const config = await oidc.discovery(new URL(process.env.SAMPGUARD_ISSUER!), process.env.SAMPGUARD_CLIENT_ID!, process.env.SAMPGUARD_CLIENT_SECRET!);
 
-app.get('/dashboard', requireAuth(), (req, res) => res.json(req.user));
-app.get('/admin', requireRole('Admin'), handler);
+app.get('/auth/login', async (req, res) => {
+  const code_verifier = oidc.randomPKCECodeVerifier();
+  const state = oidc.randomState();
+  req.session.oidc = { code_verifier, state };
+  const url = oidc.buildAuthorizationUrl(config, {
+    redirect_uri: 'https://sampforce.sampledge.com/auth/callback',
+    scope: process.env.SAMPGUARD_SCOPE!,
+    code_challenge: await oidc.calculatePKCECodeChallenge(code_verifier),
+    code_challenge_method: 'S256',
+    state,
+  });
+  res.redirect(url.href);
+});
+
+app.get('/auth/callback', async (req, res) => {
+  const { code_verifier, state } = req.session.oidc;
+  const tokens = await oidc.authorizationCodeGrant(config, new URL(req.originalUrl, 'https://sampforce.sampledge.com'), {
+    pkceCodeVerifier: code_verifier,
+    expectedState: state,
+  });
+  const claims = tokens.claims(); // sub, email, name, workspace_id, workspace_role, app_roles
+  req.session.user = { id: claims.sub, email: claims.email, roles: claims.app_roles };
+  req.session.refreshToken = tokens.refresh_token;
+  res.redirect('/');
+});
 ```
 
-4. React SPA:
+5. **PKCE is mandatory** for every client, confidential ones included.
+6. Token claims: ID token has `sub`, `email`, `email_verified`, `name`, `workspace_id`, `workspace_role`, `app_roles`. The access token is a JWT (`typ: at+jwt`) with `aud = urn:sampguard:app:<clientId>`, `scope` containing `access`, plus `workspace_id` and `app_roles`.
+7. Protect your APIs by verifying the access token with `jose`:
 
-```tsx
-import { SampGuardProvider, useSampGuard } from '@sampledge/sampguard-react';
-// <SampGuardProvider issuer=... clientId=... redirectUri=...> (PKCE, no secret in browser)
-const { user, login, logout, isAuthenticated } = useSampGuard();
+```ts
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+const JWKS = createRemoteJWKSet(new URL(`${process.env.SAMPGUARD_ISSUER}/jwks`));
+const { payload } = await jwtVerify(token, JWKS, {
+  issuer: process.env.SAMPGUARD_ISSUER,
+  audience: `urn:sampguard:app:${process.env.SAMPGUARD_CLIENT_ID}`,
+  typ: 'at+jwt',
+});
 ```
 
-5. Already using Passport in the app? Use `passport-openidconnect` or `openid-client` pointed at the SampGuard issuer — it is standard OIDC.
-6. Token claims you can rely on: `sub`, `email`, `name`, `workspace_id`, `workspace_role`, `app_roles`, `amr`, `acr`.
-7. Verify access tokens on APIs with `jose` + JWKS (`${ISSUER}/jwks`, discovered from `${ISSUER}/.well-known/openid-configuration`), checking `iss`, `aud`, `exp`.
+8. Access tokens live 10 minutes; refresh with the refresh token (it rotates — always store the new one). If the user is disabled or loses access to the app, the refresh fails with `invalid_grant`: sign the user out.
+9. Logout: redirect to `${ISSUER}/session/end?id_token_hint=…&post_logout_redirect_uri=…` (the URI must be registered on the app).
+10. Internal apps can subscribe to NATS subjects `sampguard.user.disabled`, `sampguard.entitlement.revoked` and `sampguard.session.revoked` to react instantly.
 
 ## 10. Testing
 
@@ -415,7 +452,7 @@ All services: `restart: unless-stopped`, `no-new-privileges`, log rotation (10 M
 
 - **Backups:** `docker compose exec mongo mongodump --archive --gzip -u … --authenticationDatabase admin > backup.gz` on a schedule; copy off the server, encrypted. Volumes: `mongo-data`, `mongo-config` (holds the replica-set keyfile), `redis-data`, `nats-data`.
 - **Rollback:** check out (or pull the image of) the previous release and `docker compose up -d`. Database changes must stay backward compatible for one release.
-- **Key rotation:** `docker compose exec server npm run keys:rotate` adds a new signing key; the old key stays in JWKS until all its tokens have expired.
+- **Key rotation:** planned command (M6). Keys are stored encrypted in the `signing_keys` collection; the active key signs, retiring keys stay in JWKS.
 
 ## 13. Troubleshooting
 

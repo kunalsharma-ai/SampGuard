@@ -11,8 +11,12 @@ ARG NODE_VERSION=24
 # ── base ─────────────────────────────────────────────
 FROM node:${NODE_VERSION}-alpine AS base
 WORKDIR /app
+# express-web-tools creates a log file at import time ($logpath, default ./logs).
+# /app is not writable by the non-root user and a failed write crashes the
+# process, so the file goes to /tmp.
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false \
-    NPM_CONFIG_FUND=false
+    NPM_CONFIG_FUND=false \
+    logpath=/tmp/express-web-tools.log
 
 # ── deps: all dependencies (incl. dev) ────────────────
 FROM base AS deps
@@ -38,7 +42,8 @@ RUN npm run build \
 # ── production: minimal runtime, non-root ────────────
 FROM node:${NODE_VERSION}-alpine AS production
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    logpath=/tmp/express-web-tools.log
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist

@@ -17,6 +17,8 @@ jwks*.json
 
 # Logs
 logs/
+server/logs
+*.tsbuildinfo
 *.log
 npm-debug.log*
 

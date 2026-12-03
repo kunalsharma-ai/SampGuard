@@ -5,6 +5,9 @@ coverage
 .env.*
 !.env.example
 *.log
+*.pem
+*.key
+jwks*.json
 .git
 Dockerfile
 .dockerignore
