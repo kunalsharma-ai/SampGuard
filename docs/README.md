@@ -15,7 +15,7 @@
 
 Architecture decisions: [`adr/`](adr/) — [ADR 0001 Docker Compose topology](adr/0001-docker-compose-topology.md).
 
-Interactive product preview (demo data, single HTML file): [`preview/SampGuard-Preview.html`](preview/SampGuard-Preview.html).
+Interactive product previews (demo data, single HTML files): [`preview/SampGuard-Preview-v2.html`](preview/SampGuard-Preview-v2.html) (current — source in [`preview/v2-source/`](preview/v2-source/), build with `node build.mjs`) and [`preview/SampGuard-Preview.html`](preview/SampGuard-Preview.html) (v1).
 
 AI coding agents: read [`../AGENTS.md`](../AGENTS.md) before changing code.
 
@@ -33,3 +33,4 @@ AI coding agents: read [`../AGENTS.md`](../AGENTS.md) before changing code.
 | 2026-12-03 | 0.4 | Docker Compose setup (gateway-only exposure, `publicweb`, multi-stage images via `APP_ENV`); ADR 0001; Developer Guide, NFR, Recommendations, AGENTS, README updated |
 | 2026-12-03 | 0.5 | v0.1 application: server (OIDC provider, Passport login, entitlements, registrations, Admin API), Admin Console, Super Workspace; Implementation Status doc |
 | 2026-12-04 | 0.6 | IP blocking for everyone / one user / many users (FR-SEC-07/08); interactive preview added under docs/preview |
+| 2026-12-04 | 0.7 | Preview v2: dynamic sign-up fields and form builder, flexible login methods, multiple super admins (FR + MADP) with approvals, App connections manager, Companies module, themes and greetings; implementation backlog added to Implementation Status §3a |
