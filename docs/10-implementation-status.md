@@ -21,6 +21,7 @@ This page says exactly what is built, what was verified, and what is still to do
 | **Admin Console** (`/admin/`) | Overview dashboard, sign-up queue, applications (+ Add Application, edit, rotate secret, retire), workspaces (members, grant/revoke app access, suspend), users (search, invite, disable/enable, sign out everywhere, resend activation, console roles), audit log with CSV export. Console roles: super / security / support / read-only. | FR-CON-01…09, FR-APP-01…07, 09, FR-USR-01, 02, FR-WS-01, 02, FR-ENT-01, 02 |
 | **Super Workspace** (`/`) | Sign-in screen for every app, no-access page, registration, email confirmation, activation, app launcher (entitled apps only, with roles), change password (signs out everywhere). | FR-WSP-01, 03, 04 |
 | **Events** | NATS JetStream stream `SAMPGUARD` (`sampguard.user.*`, `sampguard.entitlement.*`, `sampguard.session.revoked`, `sampguard.registration.*`, `sampguard.application.*`). | FR-PRV-02 (internal) |
+| **IP blocking** | Block IPs or CIDR ranges (IPv4/IPv6) for **everyone**, **one user** or **many users**; optional expiry; "sign out everywhere"; recent-IP suggestions; hit counters; lock-out guard for the admin's own IP; client IP taken from trusted proxy hops only (no `X-Forwarded-For` spoofing). Enforced on sign-in, SSO into other apps and all browser-facing pages within 15 s. | FR-SEC-07, 08 |
 | **Audit** | Every login, denial and admin action. | FR-CON-09 |
 | **Pre-registered apps** | SampForce, SampBidx, SampCrew, SampCode, SampConnect, SampTrek, SampAudience, Talk2Tax (as drafts with default roles). | FR-APP-09 |
 | **Bootstrap** | First super admin from `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`. | — |
@@ -30,7 +31,7 @@ This page says exactly what is built, what was verified, and what is still to do
 | Check | Result |
 |---|---|
 | Server: `npm run typecheck`, `npm run lint`, `npm run build` | Pass |
-| Server: 23 tests (`npm test`) | Pass — includes an **end-to-end OIDC flow against the real provider configuration** with in-memory storage: discovery (code + S256 only, no implicit/password), JWKS has no private parts, PKCE missing → rejected, unknown redirect URI → rejected, wrong client secret → `invalid_client`, code → ID token + JWT access token with `app_roles`, refresh rotation, reused refresh token → rejected, revoked access → refresh rejected, wrong PKCE verifier → rejected. Plus unit tests for encryption, Argon2id, password policy, entitlement decisions, config validation, client metadata. |
+| Server: 34 tests (`npm test`) | Pass — includes IP matching (global, single-user, multi-user, CIDR, IPv6, expiry) and a test that the client IP cannot be spoofed through `X-Forwarded-For` in either Express or oidc-provider; includes an **end-to-end OIDC flow against the real provider configuration** with in-memory storage: discovery (code + S256 only, no implicit/password), JWKS has no private parts, PKCE missing → rejected, unknown redirect URI → rejected, wrong client secret → `invalid_client`, code → ID token + JWT access token with `app_roles`, refresh rotation, reused refresh token → rejected, revoked access → refresh rejected, wrong PKCE verifier → rejected. Plus unit tests for encryption, Argon2id, password policy, entitlement decisions, config validation, client metadata. |
 | Server boot | Compiled server loads, validates config and stops at the MongoDB connection (no MongoDB in the build environment). |
 | Console and Workspace: `tsc` + `vite build` | Pass (JS 129 KB and 123 KB gzipped) |
 | Workspace pages in a headless browser (mock API) | Sign-in (incl. error), registration, activation, mobile sign-in render with no console errors |
@@ -89,6 +90,7 @@ All paths are behind the gateway on `PUBLIC_URL`. JSON responses: `{ data, meta?
 | Registrations | `GET /registrations?status=`, `GET /:id`, `POST /:id/approve`, `POST /:id/reject` | read_only / support_admin |
 | Applications | `GET /applications`, `GET /:id`, `POST /`, `PATCH /:id`, `POST /:id/rotate-secret`, `DELETE /:id` | read_only / security_admin / super_admin (delete) |
 | Workspaces | `GET /workspaces`, `POST /`, `GET /:id`, `PATCH /:id`, `POST /:id/members`, `DELETE /:id/members/:userId`, `POST /:id/entitlements`, `DELETE /:id/entitlements/:entitlementId` | read_only / support_admin |
+| IP blocks | `GET /ip-blocks?status=active\|expired\|removed&userId=`, `GET /ip-blocks/recent-ips?userIds=a,b`, `POST /ip-blocks` `{ entries[], scope: all\|users, userIds[], reason, durationHours, revokeSessions, confirmSelfBlock }`, `DELETE /ip-blocks/:id` (lift) | read_only / security_admin |
 | Users | `GET /users?q=&status=&workspaceId=&page=`, `GET /:id`, `POST /` (invite), `PATCH /:id`, `POST /:id/disable`, `/enable`, `/revoke-sessions`, `/resend-activation` | read_only / support_admin (console roles: super_admin) |
 
 ## 5. First run checklist (on the server)

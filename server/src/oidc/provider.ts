@@ -13,6 +13,8 @@ export interface ProviderOptions {
   /** Extra claims for JWT access tokens (workspace, roles). */
   accessTokenClaims?: (accountId: string, clientId: string) => Promise<Record<string, unknown> | undefined>;
   production: boolean;
+  /** Number of trusted reverse proxies in front of the server (same as Express TRUST_PROXY). */
+  trustProxyHops?: number;
 }
 
 /**
@@ -107,7 +109,12 @@ export function createProvider(opts: ProviderOptions): Provider {
   };
 
   const provider = new Provider(opts.issuer, configuration);
-  provider.proxy = true;
+  // Read the client IP exactly like Express does with `trust proxy = N`:
+  // only the last N X-Forwarded-For entries are trusted, so a client cannot
+  // spoof its IP by sending its own X-Forwarded-For header (matters for IP blocks).
+  const hops = opts.trustProxyHops ?? 0;
+  provider.proxy = hops > 0;
+  (provider as unknown as { maxIpsCount: number }).maxIpsCount = hops;
 
   // Client secrets are stored as SHA-256 hashes (AGENTS.md §4.7). Secrets are
   // 256-bit random values, so a fast hash is appropriate (no dictionary risk).

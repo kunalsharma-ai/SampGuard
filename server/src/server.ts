@@ -39,6 +39,7 @@ async function main(): Promise<void> {
     findAccount,
     accessTokenClaims,
     production: cfg.NODE_ENV === 'production',
+    trustProxyHops: cfg.TRUST_PROXY,
   });
   provider.on('server_error', (_ctx, err) => logger.error({ err }, 'oidc server_error'));
   provider.on('grant.error', (_ctx, err) => logger.warn({ err: err.message }, 'oidc grant.error'));

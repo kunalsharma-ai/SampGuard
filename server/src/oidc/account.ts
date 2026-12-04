@@ -2,6 +2,10 @@ import type { FindAccount } from 'oidc-provider';
 import { Types } from 'mongoose';
 import { User, type UserDoc } from '../models/user.js';
 import { checkAccess } from '../modules/entitlements/service.js';
+import { ipIndex, recordHit } from '../modules/ip-blocks/service.js';
+
+/** Routes where the caller is the user's browser (not an app server). */
+const BROWSER_ROUTES = new Set(['authorization', 'resume', 'end_session', 'end_session_confirm']);
 
 async function loadUser(id: string): Promise<UserDoc | null> {
   if (!Types.ObjectId.isValid(id)) return null;
@@ -17,6 +21,17 @@ async function loadUser(id: string): Promise<UserDoc | null> {
 export const findAccount: FindAccount = async (ctx, sub) => {
   const user = await loadUser(sub);
   if (!user || user.status !== 'active') return undefined;
+
+  // FR-SEC-08: an IP blocked for this user cannot reuse an existing SSO
+  // session either. Token/refresh calls come from app servers, so they are
+  // not IP-checked here (entitlement and status checks still apply).
+  if (ctx.oidc && BROWSER_ROUTES.has(ctx.oidc.route)) {
+    const rule = (await ipIndex()).matchUser(ctx.ip, sub);
+    if (rule) {
+      recordHit(rule.id);
+      return undefined;
+    }
+  }
 
   const clientId = ctx.oidc?.client?.clientId;
   const decision = clientId ? await checkAccess(user, clientId) : undefined;

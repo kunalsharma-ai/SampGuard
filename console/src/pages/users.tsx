@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { Alert, Button, Field, Spinner } from '../components/ui';
 import { Badge, Card, Modal, PageHeader, Select, Table, errMsg, fmtDate, useLoad } from '../components/kit';
 import { useAuth } from '../lib/auth';
+import { BlockIpModal, IpBlocksTable, type PickedUser } from './ip-blocks';
 
 interface User {
   id: string;
@@ -32,6 +33,15 @@ export function UsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const inviteWs = params.get('invite');
+  const [selected, setSelected] = useState<Map<string, PickedUser>>(new Map());
+  const [blocking, setBlocking] = useState(false);
+  const toggle = (u: User) =>
+    setSelected((m) => {
+      const n = new Map(m);
+      if (n.has(u.id)) n.delete(u.id);
+      else n.set(u.id, { id: u.id, name: u.name, email: u.email });
+      return n;
+    });
 
   useEffect(() => {
     const qs = new URLSearchParams({ page: String(page), limit: '25' });
@@ -48,7 +58,17 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader title="Users" description="Everyone with a SampGuard account. Passwords are never visible to anyone." actions={<Button onClick={() => setParams({ invite: '' })}>+ Invite user</Button>} />
+      <PageHeader title="Users" description="Everyone with a SampGuard account. Passwords are never visible to anyone." actions={
+          <>
+            {selected.size > 0 && (
+              <Button variant="danger" onClick={() => setBlocking(true)}>
+                Block IP for {selected.size} selected
+              </Button>
+            )}
+            <Button onClick={() => setParams({ invite: '' })}>+ Invite user</Button>
+          </>
+        }
+      />
       <div className="mb-4 grid max-w-2xl gap-3 sm:grid-cols-2">
         <Field
           label="Search"
@@ -73,9 +93,12 @@ export function UsersPage() {
       {!result && !error && <Spinner />}
       {result && (
         <>
-          <Table head={['User', 'Status', 'Console role', 'Workspaces', 'Last login', 'Created']} empty={result.data.length === 0}>
+          <Table head={['', 'User', 'Status', 'Console role', 'Workspaces', 'Last login', 'Created']} empty={result.data.length === 0}>
             {result.data.map((u) => (
-              <tr key={u.id} className="hover:bg-slate-50">
+              <tr key={u.id} className={`hover:bg-slate-50 ${selected.has(u.id) ? 'bg-brand-50/60' : ''}`}>
+                <td className="w-10 px-4 py-3">
+                  <input type="checkbox" className="accent-brand-600" aria-label={`Select ${u.name}`} checked={selected.has(u.id)} onChange={() => toggle(u)} />
+                </td>
                 <td className="px-4 py-3">
                   <Link to={`/users/${u.id}`} className="font-medium text-brand-700 hover:underline">
                     {u.name}
@@ -104,6 +127,17 @@ export function UsersPage() {
             </div>
           </div>
         </>
+      )}
+      {blocking && (
+        <BlockIpModal
+          initialUsers={[...selected.values()]}
+          onClose={() => setBlocking(false)}
+          onDone={() => {
+            setBlocking(false);
+            setSelected(new Map());
+            setTick((t) => t + 1);
+          }}
+        />
       )}
       {inviteWs !== null && (
         <InviteModal
@@ -194,6 +228,8 @@ export function UserDetailPage() {
   const { call, user: me, isSuperAdmin: isSuper } = useAuth();
   const [data, error, reload] = useLoad<UserDetail>(`/admin/users/${id}`);
   const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [blockKey, setBlockKey] = useState(0);
 
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Spinner />;
@@ -250,6 +286,11 @@ export function UserDetailPage() {
               </Button>
             )}
             {u.status === 'disabled' && <Button onClick={() => act('enable', 'User re-enabled.')}>Enable</Button>}
+            {!self && (
+              <Button variant="secondary" onClick={() => setBlockOpen(true)}>
+                Block IP
+              </Button>
+            )}
           </>
         }
       />
@@ -315,6 +356,21 @@ export function UserDetailPage() {
           </ul>
         </Card>
       </div>
+      <div className="mt-6">
+        <h2 className="mb-3 font-semibold">IP blocks affecting this user</h2>
+        <IpBlocksTable userId={u.id} reloadKey={blockKey} />
+      </div>
+      {blockOpen && (
+        <BlockIpModal
+          initialUsers={[{ id: u.id, name: u.name, email: u.email }]}
+          onClose={() => setBlockOpen(false)}
+          onDone={() => {
+            setBlockOpen(false);
+            setBlockKey((k) => k + 1);
+            setMsg({ tone: 'success', text: 'IP block added for this user.' });
+          }}
+        />
+      )}
     </>
   );
 }

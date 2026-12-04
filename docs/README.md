@@ -15,6 +15,8 @@
 
 Architecture decisions: [`adr/`](adr/) — [ADR 0001 Docker Compose topology](adr/0001-docker-compose-topology.md).
 
+Interactive product preview (demo data, single HTML file): [`preview/SampGuard-Preview.html`](preview/SampGuard-Preview.html).
+
 AI coding agents: read [`../AGENTS.md`](../AGENTS.md) before changing code.
 
 **Traceability:** Use cases reference FR IDs; milestones list the FR/NFR IDs they deliver; tests should reference the same IDs.
@@ -30,3 +32,4 @@ AI coding agents: read [`../AGENTS.md`](../AGENTS.md) before changing code.
 | 2026-12-03 | 0.3 | Added AGENTS.md, Recommendations, Developer Guide; stack updated (Passport.js, express-web-tools, NATS) |
 | 2026-12-03 | 0.4 | Docker Compose setup (gateway-only exposure, `publicweb`, multi-stage images via `APP_ENV`); ADR 0001; Developer Guide, NFR, Recommendations, AGENTS, README updated |
 | 2026-12-03 | 0.5 | v0.1 application: server (OIDC provider, Passport login, entitlements, registrations, Admin API), Admin Console, Super Workspace; Implementation Status doc |
+| 2026-12-04 | 0.6 | IP blocking for everyone / one user / many users (FR-SEC-07/08); interactive preview added under docs/preview |

@@ -10,6 +10,7 @@ import { ApplicationDetailPage, ApplicationsPage } from './pages/applications';
 import { WorkspaceDetailPage, WorkspacesPage } from './pages/workspaces';
 import { UserDetailPage, UsersPage } from './pages/users';
 import { AuditPage } from './pages/audit';
+import { IpBlocksPage } from './pages/ip-blocks';
 
 const NAV = [
   { to: '/', label: 'Overview', end: true },
@@ -17,6 +18,7 @@ const NAV = [
   { to: '/applications', label: 'Applications' },
   { to: '/workspaces', label: 'Workspaces' },
   { to: '/users', label: 'Users' },
+  { to: '/ip-blocks', label: 'IP blocking' },
   { to: '/audit', label: 'Audit log' },
 ];
 
@@ -132,6 +134,7 @@ const router = createBrowserRouter(
         { path: '/workspaces/:id', element: <WorkspaceDetailPage /> },
         { path: '/users', element: <UsersPage /> },
         { path: '/users/:id', element: <UserDetailPage /> },
+        { path: '/ip-blocks', element: <IpBlocksPage /> },
         { path: '/audit', element: <AuditPage /> },
         { path: '*', element: <NotFound /> },
       ],
