@@ -54,6 +54,21 @@ This page says exactly what is built, what was verified, and what is still to do
 | SAML (SP + IdP), enterprise OIDC federation, LDAP/AD, SCIM, passkeys | FR-SAML-*, FR-LDAP-*, FR-PRV-01 | M5 |
 | Breached-password API check, key rotation command, OpenAPI spec | NFR-SEC-03/06, FR-PRV-03 | M6 |
 
+## 3a. Shown in Preview v2, not built in the application yet
+
+[`preview/SampGuard-Preview-v2.html`](preview/SampGuard-Preview-v2.html) (source in [`preview/v2-source/`](preview/v2-source/)) is an **interactive design preview with demo data**. Nothing below exists in `server/`, `console/` or `workspace/` yet; each item needs models, Admin API endpoints, console screens and tests.
+
+| Area | What the preview shows | Needed in the application |
+|---|---|---|
+| Dynamic sign-up | Field library (types, validation, conditions, visibility per surface, archive, recycle bin), form builder per audience/app with drag-and-drop and versioned publishing | `FieldDefinition`, `SignupForm` (versions) models; custom attributes on users; validation shared by API and UI |
+| Login methods | Enable/rename/reorder/scope Google, Microsoft, LinkedIn, Apple, Facebook, email, phone OTP, magic link, SAML, OIDC; account-linking rule; write-only secrets | `LoginProvider` model with encrypted secrets (AES-256-GCM), Passport strategies loaded from config |
+| Admins & roles | FR Super Admin, MADP, custom roles, permission matrix, second-approver for critical changes | RBAC model + middleware; `ApprovalRequest` workflow |
+| App connections | Registry, 9-step wizard (Basic/Advanced/Developer), per-environment credentials, redirect validation, field and role mapping, 13 connection checks, monitoring, integration plan, SDK templates | `AppConnection` model per environment; real connectivity checks; signed webhooks; SDK packages |
+| Companies | Per-company people, every sign-in (IP, location, device), sessions, app access, company login rules, audit, reports, per-person manage menu | `Company` model; `LoginEvent` collection (with IP geolocation); session listing and revoke API |
+| Experience | 6 colour themes × dark/light, editable greetings, animated logo loader | Theme tokens in console/workspace; greeting templates in settings |
+
+Before changing any existing app's login, record each app's stack and current login (Integration plan) — no app has been inspected yet.
+
 ## 4. API reference (v1)
 
 All paths are behind the gateway on `PUBLIC_URL`. JSON responses: `{ data, meta? }` or `{ error: { code, message, details? } }`.

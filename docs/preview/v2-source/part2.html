@@ -1,0 +1,42 @@
+<div id="loader" role="status" aria-label="Loading SampGuard">
+  <div>
+    <div class="ld">
+      <div class="comet"></div><div class="ring"></div>
+      <div class="orb"><i style="left:96px;top:-4px"></i><i style="left:196px;top:96px;animation-delay:.6s"></i><i style="left:96px;top:196px;animation-delay:1.2s"></i><i style="left:-4px;top:96px;animation-delay:1.8s"></i></div>
+      <div class="halo"></div>
+      <div class="tile">__SHIELD_BIG__</div>
+    </div>
+    <div class="ld-word">Samp<span class="shim">Guard</span></div>
+    <div class="ld-sub">IDENTITY · SSO · ACCESS CONTROL</div>
+    <div class="ld-bar"><i></i></div>
+  </div>
+</div>
+<div id="miniLoader"><span class="tile">__SHIELD_SMALL__</span><span id="miniText">Loading…</span></div>
+
+<header class="top">
+  <button class="brand" data-go="home" aria-label="SampGuard home"><span class="tile">__SHIELD_SMALL__</span><span><b>Samp<span class="shim">Guard</span></b><small>by Sampledge · Frequent Research</small></span></button>
+  <nav class="nav" aria-label="Preview sections">
+    <button data-go="home" class="on">__I_sparkles__<span>Overview</span></button>
+    <button data-go="signup">__I_userplus__<span>Sign up</span></button>
+    <button data-go="signin">__I_lock__<span>Sign in</span></button>
+    <button data-go="workspace">__I_grid__<span>Super Workspace</span></button>
+    <button data-go="console">__I_gauge__<span>Admin Console</span><i class="dot hidden" id="navDot"></i></button>
+  </nav>
+  <div style="position:relative">
+    <button class="theme-btn" id="themeBtn" aria-haspopup="true" aria-expanded="false"><span class="swatch"></span><span id="modeIcon">__I_moon__</span>Theme</button>
+  </div>
+  <span class="demo">DEMO DATA</span>
+</header>
+
+<main>
+  <section class="view on" id="v-home"></section>
+  <section class="view" id="v-signup"></section>
+  <section class="view" id="v-signin"></section>
+  <section class="view" id="v-workspace"></section>
+  <section class="view" id="v-console">
+    <div class="console"><aside class="side" id="side"></aside><div class="main" id="cmain"></div></div>
+  </section>
+</main>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<canvas id="confetti" aria-hidden="true"></canvas>
+<div id="modalRoot"></div>
