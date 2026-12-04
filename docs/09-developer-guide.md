@@ -123,7 +123,7 @@ sdk/react/                  @sampledge/sampguard-react
 deploy/
   gateway/nginx.conf        gateway routing (/api /oidc /saml /scim → server, /admin/ → console, / → workspace)
   gateway/proxy-headers.conf
-  mongo/init-app-user.js    creates the least-privilege app DB user on first start
+  mongo/ensure-app-user.js  creates the least-privilege app DB user, or syncs its password from .env (service mongo-init, every start)
 compose.yaml                all services (no ports, sampguard + publicweb networks)
 compose.dev.yaml            development overlay: source bind-mounts for live reload
 .env.example                every variable Compose needs (placeholders only)
@@ -142,8 +142,8 @@ There is **one `.env` file at the repository root**, read by Docker Compose (tem
 | `APP_ENV` | Compose → build target, `NODE_ENV` | `development` or `production` |
 | `COMPOSE_FILE` | Compose | Development: `compose.yaml:compose.dev.yaml` (live reload). Leave unset in production |
 | `PUBLIC_URL` | server | Public HTTPS URL from the reverse proxy, no trailing slash. Issuer = `${PUBLIC_URL}/oidc` |
-| `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` | mongo | Admin account, used only for initialisation and health checks |
-| `MONGO_APP_DB` / `MONGO_APP_USER` / `MONGO_APP_PASSWORD` | mongo, server | Least-privilege app user (created on first start). Use URL-safe characters in the password |
+| `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` | mongo, mongo-init | Admin account, used only for initialisation, user sync and health checks. Set before the first start — changing it later does not change the existing root password |
+| `MONGO_APP_DB` / `MONGO_APP_USER` / `MONGO_APP_PASSWORD` | mongo, server | Least-privilege app user (created / password synced by `mongo-init` on every start). Use URL-safe characters in the password: letters, digits, `- _ . ~` |
 | `REDIS_PASSWORD` | redis, server | |
 | `NATS_TOKEN` | nats, server | |
 | `MASTER_KEY` | server | 32-byte base64. Encrypts integration secrets stored in MongoDB |
@@ -469,7 +469,8 @@ All services: `restart: unless-stopped`, `no-new-privileges`, log rotation (10 M
 | Site loads but shows 502 Bad Gateway | Upstream container is starting or unhealthy: `docker compose ps`, `docker compose logs <service>` |
 | Cookies not `Secure` / wrong issuer URL | Reverse proxy not sending `X-Forwarded-Proto: https`, or `PUBLIC_URL` wrong in `.env` |
 | Console assets 404 under `/admin/` | Vite `base` must be `'/admin/'` in `console/vite.config.ts` |
-| Changed `MONGO_APP_PASSWORD` but server can't log in | The app user is created only on the first start of an empty volume; change the password in MongoDB too (`db.changeUserPassword`) |
+| Server log: `MongoServerError: Authentication failed` | The app user's password in MongoDB ≠ `MONGO_APP_PASSWORD` in `.env`. `docker compose up -d` runs `mongo-init`, which creates the user or syncs its password — check `docker compose logs mongo-init`. Also check the password uses only letters, digits, `- _ . ~` |
+| `mongo-init` exits with `Authentication failed` | `MONGO_ROOT_PASSWORD` in `.env` differs from the root password set on the very first start (MongoDB never changes it afterwards). Put the original root password back in `.env`, or — only if there is no data to keep — `docker compose down -v` and start again |
 | Emails not arriving | Check `SMTP_*` in `.env` and `docker compose logs server`; for local testing point SMTP at a test inbox service |
 | SAML "signature invalid" | IdP certificate rotated; re-upload metadata |
 | LDAP "invalid credentials" for all users | Bind DN/password wrong or LDAPS certificate not trusted |

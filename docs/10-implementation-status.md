@@ -112,7 +112,7 @@ All paths are behind the gateway on `PUBLIC_URL`. JSON responses: `{ data, meta?
 
 1. `cp .env.example .env`; set `APP_ENV`, `PUBLIC_URL`, all `change-me` values, `SMTP_*`, and `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`.
 2. Make sure the external `publicweb` network and its reverse proxy exist and forward your hostname to `http://sampguard:8080`.
-3. `docker compose up -d --build` → `docker compose ps` (all healthy) → `docker compose logs server` shows "SampGuard server listening".
+3. `docker compose up -d --build` → `docker compose ps` (all healthy; `mongo-init` shows *exited (0)*) → `docker compose logs mongo-init` shows the app user created/synced → `docker compose logs server` shows "SampGuard server listening".
 4. Open `PUBLIC_URL/admin/` → sign in as the bootstrap admin → change the password from the Super Workspace (**Security**) → remove `BOOTSTRAP_ADMIN_PASSWORD` from `.env`.
 5. Applications → open SampForce → add its redirect URI, generate the secret, set status **active**.
 6. Test a sign-up at `PUBLIC_URL/register`, approve it in **Sign-ups**, activate from the email, and open the app from the Super Workspace.
