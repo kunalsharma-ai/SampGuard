@@ -32,6 +32,8 @@ Technical and process recommendations for building and running SampGuard. Each i
 | R-19 | Managed or multi-node MongoDB for production HA; Compose MongoDB is a single-node replica set | 🔵 GA | Removes single point of failure |
 | R-21 | `express-web-tools` usage rules: (a) a **new `CrudController` per request** — it stores the request on the instance, so a shared instance mixes users between concurrent requests; (b) declare `created`/`updated`/`deleted` audit fields in schemas — the library writes them but does not define them, so Mongoose would drop them; (c) schema options such as `toJSON` are dropped by `MongooseModel`; (d) set `logpath` (done in the Dockerfile) — the library writes a log file at import and **crashes the process** if it cannot. Report (a) and (d) to the library author | ✅ | Found while integrating 1.0.24 |
 | R-22 | Frontends use Tailwind CSS only for now; add shadcn/ui components when the UI grows | ✅ | Keeps bundles small (≈ 125 KB gzipped) |
+| R-23 | Keep `TRUST_PROXY` equal to the real number of proxies in front of the server (2 with the external reverse proxy + gateway). IP blocks and rate limits trust only the last N `X-Forwarded-For` hops; a wrong value either breaks blocking (everyone looks like the proxy) or lets clients spoof their IP | ✅ | FR-SEC-07/08 |
+| R-24 | Block at the edge too: for large attacks, also block ranges in the external reverse proxy / firewall. SampGuard IP blocks protect sign-in and SampGuard pages, not the whole server | 🔵 | Defence in depth |
 | R-20 | Build images in CI, tag by git SHA, push to a private registry; servers pull instead of building | 🔵 M6 | Faster, reproducible deploys and easy rollback |
 
 ## 2. Security recommendations

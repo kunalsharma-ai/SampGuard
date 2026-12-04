@@ -9,6 +9,7 @@ import { assertNotBlocked, consume, rl } from '../../lib/rate-limit.js';
 import { User } from '../../models/user.js';
 import { Application } from '../../models/application.js';
 import { checkAccess } from '../entitlements/service.js';
+import { IP_BLOCKED_MESSAGE, ipIndex, recordHit } from '../ip-blocks/service.js';
 import { enabledConnectors } from '../../connectors/registry.js';
 import type { NormalisedProfile } from '../../connectors/types.js';
 import { buildGrant, type Details } from './grant.js';
@@ -101,6 +102,17 @@ export function interactionRouter(provider: Provider): Router {
 
       await consume(rl().loginIp, ip);
       await assertNotBlocked(rl().loginFailEmail, body.email);
+
+      // FR-SEC-08: IP blocked for this account (one user or a group of users).
+      const target = await User.findOne({ email: body.email }).select('_id').lean();
+      if (target) {
+        const rule = (await ipIndex()).matchUser(ip, String(target._id));
+        if (rule) {
+          recordHit(rule.id);
+          await audit({ action: 'login.ip_blocked', result: 'failure', actorId: String(target._id), actorEmail: body.email, clientId, req, meta: { ruleId: rule.id } });
+          throw new AppError(403, 'IP_BLOCKED', IP_BLOCKED_MESSAGE);
+        }
+      }
 
       const profile = await new Promise<NormalisedProfile | false>((resolve, reject) => {
         req.body = body;

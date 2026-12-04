@@ -95,6 +95,8 @@ IDs are stable and referenced by tests and milestones.
 | FR-SEC-04 | User and admin can view and revoke active sessions; revocation propagates to apps via back-channel logout. | M |
 | FR-SEC-05 | Idle timeout and absolute session lifetime, configurable per app. | M |
 | FR-SEC-06 | IP allow-list per workspace (enterprise). | C |
+| FR-SEC-07 | **Global IP block**: admins block single IPs or CIDR ranges (IPv4/IPv6) for everyone; blocked IPs cannot open SampGuard's sign-in or other browser-facing pages. Optional expiry; lifting keeps the rule for audit. | M |
+| FR-SEC-08 | **User IP block**: admins block IPs/ranges for **one user or many users at once** (from the IP blocking page, a user's page, or by selecting users in the list); blocked users cannot sign in or reuse an SSO session from those IPs; optional "sign out everywhere now"; recent sign-in IPs suggested. | M |
 
 ---
 

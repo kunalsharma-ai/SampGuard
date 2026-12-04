@@ -14,6 +14,8 @@ import { registrationsRouter } from './modules/admin/registrations.js';
 import { usersRouter } from './modules/admin/users.js';
 import { workspacesRouter } from './modules/admin/workspaces.js';
 import { overviewRouter } from './modules/admin/overview.js';
+import { ipBlocksRouter } from './modules/admin/ip-blocks.js';
+import { blockGlobalIps } from './modules/ip-blocks/service.js';
 
 /**
  * Express app. Routes (behind the gateway):
@@ -39,6 +41,14 @@ export function createApp(cfg: Config, provider: Provider): Express {
     }),
   );
 
+  // Global IP blocks (FR-SEC-07) on browser-facing OIDC routes. Server-to-server
+  // endpoints (/token, /jwks, introspection, revocation) are called by app
+  // servers, not users, so they are not covered here.
+  app.use('/oidc', (req, res, next) => {
+    if (req.path.startsWith('/auth') || req.path.startsWith('/session/end')) return void blockGlobalIps(req, res, next);
+    next();
+  });
+
   // oidc-provider must see the raw request: mount BEFORE any body parser.
   app.use('/oidc', provider.callback());
 
@@ -48,6 +58,7 @@ export function createApp(cfg: Config, provider: Provider): Express {
     res.set('Cache-Control', 'no-store');
     next();
   });
+  api.use((req, res, next) => (req.path === '/health' ? next() : void blockGlobalIps(req, res, next)));
   api.use(express.json({ limit: '32kb' }));
   api.use(passport.initialize());
 
@@ -58,6 +69,7 @@ export function createApp(cfg: Config, provider: Provider): Express {
   api.use('/admin/registrations', registrationsRouter());
   api.use('/admin/users', usersRouter());
   api.use('/admin/workspaces', workspacesRouter());
+  api.use('/admin/ip-blocks', ipBlocksRouter());
   api.use('/admin', overviewRouter());
   api.use(notFound);
 
