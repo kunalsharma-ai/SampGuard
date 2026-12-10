@@ -10,7 +10,8 @@ interface Me {
   email: string;
   name: string;
   consoleRole: string | null;
-  workspaces: { id: string; name: string; role: string; plan: string }[];
+  avatarUrl: string | null;
+  logins: { provider: string; email: string | null; linkedAt: string; lastUsedAt: string | null }[];
 }
 interface LauncherApp {
   clientId: string;
@@ -81,13 +82,8 @@ export function HomePage() {
           <>
             <h1 className="text-3xl font-bold tracking-tight">Welcome back, {firstName} 👋</h1>
             <p className="mt-2 text-slate-600">
-              {me.workspaces.length > 0 ? (
-                <>
-                  {me.workspaces.map((w) => w.name).join(', ')} · {me.email}
-                </>
-              ) : (
-                me.email
-              )}
+              {me.email}
+              {me.logins.length > 0 && <> · also signs in with {me.logins.map((l) => l.provider).join(', ')}</>}
             </p>
 
             <section className="mt-10" aria-labelledby="apps-h">
@@ -97,7 +93,7 @@ export function HomePage() {
               {apps && apps.length === 0 && (
                 <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
                   <p className="font-semibold">No apps yet</p>
-                  <p className="mt-1 text-sm text-slate-500">When your administrator gives you access to a Sampledge app, it will appear here.</p>
+                  <p className="mt-1 text-sm text-slate-500">Apps you have access to appear here. Open an app's sign-in to request access, or ask an administrator.</p>
                 </div>
               )}
               <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

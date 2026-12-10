@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Types } from 'mongoose';
 import { decrypt, deriveKey, encrypt, randomToken, safeEqual, sha256 } from '../src/lib/crypto.js';
 import { hashPassword, passwordPolicyErrors, verifyPassword } from '../src/lib/password.js';
-import { decideAccess } from '../src/modules/entitlements/service.js';
+import { decideAccess } from '../src/modules/access/service.js';
 import { loadConfig } from '../src/config/index.js';
 import { toClientMetadata } from '../src/oidc/clients.js';
 import { CONSOLE_CLIENT_ID, WORKSPACE_CLIENT_ID } from '../src/oidc/built-in-clients.js';
@@ -57,46 +57,48 @@ describe('passwords (FR-LM-01, NFR-SEC-02/03)', () => {
   });
 });
 
-describe('entitlements decideAccess (FR-ENT-04)', () => {
-  const ws1 = new Types.ObjectId();
-  const ws2 = new Types.ObjectId();
-  const userId = new Types.ObjectId();
-  const other = new Types.ObjectId();
-  const user = { _id: userId, status: 'active', consoleRole: null, memberships: [{ workspaceId: ws1, role: 'owner' }] };
+describe('app access decideAccess (users × consumer apps)', () => {
+  const user = { _id: new Types.ObjectId(), status: 'active', consoleRole: null };
+  const restricted = { clientId: 'sampforce', status: 'active', accessPolicy: 'restricted', roles: ['Admin', 'User'] };
+  const open = { ...restricted, accessPolicy: 'open', defaultRole: 'User' };
 
   it('denies inactive users for every client', () => {
-    expect(decideAccess({ ...user, status: 'disabled' }, WORKSPACE_CLIENT_ID, []).reason).toBe('USER_INACTIVE');
-    expect(decideAccess({ ...user, status: 'pending_activation' }, 'sampforce', []).allowed).toBe(false);
+    expect(decideAccess({ ...user, status: 'disabled' }, WORKSPACE_CLIENT_ID, null, null).reason).toBe('USER_INACTIVE');
+    expect(decideAccess({ ...user, status: 'pending_activation' }, 'sampforce', open, null).allowed).toBe(false);
   });
 
-  it('console requires a console role', () => {
-    expect(decideAccess(user, CONSOLE_CLIENT_ID, []).reason).toBe('NOT_ADMIN');
-    expect(decideAccess({ ...user, consoleRole: 'support_admin' }, CONSOLE_CLIENT_ID, [])).toMatchObject({ allowed: true, roles: ['support_admin'] });
+  it('console requires an internal admin role', () => {
+    expect(decideAccess(user, CONSOLE_CLIENT_ID, null, null).reason).toBe('NOT_ADMIN');
+    expect(decideAccess({ ...user, consoleRole: 'viewer' }, CONSOLE_CLIENT_ID, null, null)).toMatchObject({ allowed: true, roles: ['viewer'] });
   });
 
-  it('workspace portal is open to any active user', () => {
-    expect(decideAccess(user, WORKSPACE_CLIENT_ID, [])).toMatchObject({ allowed: true, workspaceId: String(ws1), workspaceRole: 'owner' });
+  it('portal is open to any active user', () => {
+    expect(decideAccess(user, WORKSPACE_CLIENT_ID, null, null).allowed).toBe(true);
   });
 
-  it('grants via a workspace-wide entitlement and merges roles', () => {
-    const d = decideAccess(user, 'sampforce', [
-      { workspaceId: ws1, clientId: 'sampforce', userId: null, roles: ['User'], status: 'active' },
-      { workspaceId: ws1, clientId: 'sampforce', userId, roles: ['Admin'], status: 'active' },
-    ]);
-    expect(d).toMatchObject({ allowed: true, workspaceId: String(ws1), workspaceRole: 'owner' });
-    expect(d.roles.sort()).toEqual(['Admin', 'User']);
+  it('app must exist and be active or in maintenance', () => {
+    expect(decideAccess(user, 'sampforce', null, { status: 'active' }).reason).toBe('APP_UNAVAILABLE');
+    expect(decideAccess(user, 'sampforce', { ...open, status: 'draft' }, null).reason).toBe('APP_UNAVAILABLE');
+    expect(decideAccess(user, 'sampforce', { ...restricted, status: 'maintenance' }, { status: 'active', roles: ['Admin'] }).allowed).toBe(true);
   });
 
-  it('denies other workspaces, other users, other apps, revoked and expired entitlements', () => {
-    const now = new Date('2026-12-03T00:00:00Z');
-    const cases = [
-      { workspaceId: ws2, clientId: 'sampforce', userId: null, roles: ['User'], status: 'active' },
-      { workspaceId: ws1, clientId: 'sampforce', userId: other, roles: ['User'], status: 'active' },
-      { workspaceId: ws1, clientId: 'sampbidx', userId: null, roles: ['User'], status: 'active' },
-      { workspaceId: ws1, clientId: 'sampforce', userId: null, roles: ['User'], status: 'revoked' },
-      { workspaceId: ws1, clientId: 'sampforce', userId: null, roles: ['User'], status: 'active', validUntil: new Date('2026-12-01') },
-    ];
-    for (const e of cases) expect(decideAccess(user, 'sampforce', [e], now).reason).toBe('NO_ENTITLEMENT');
+  it('restricted app: only an active record lets the user in', () => {
+    expect(decideAccess(user, 'sampforce', restricted, null).reason).toBe('NO_ACCESS');
+    expect(decideAccess(user, 'sampforce', restricted, { status: 'requested' }).reason).toBe('ACCESS_REQUESTED');
+    expect(decideAccess(user, 'sampforce', restricted, { status: 'active', roles: ['Admin'] })).toMatchObject({ allowed: true, roles: ['Admin'] });
+  });
+
+  it('open app: first use is allowed with the default role (autoGrant)', () => {
+    expect(decideAccess(user, 'sampforce', open, null)).toMatchObject({ allowed: true, roles: ['User'], autoGrant: true });
+    expect(decideAccess(user, 'sampforce', { ...open, defaultRole: undefined }, null).roles).toEqual(['Admin']);
+    expect(decideAccess(user, 'sampforce', open, { status: 'requested' })).toMatchObject({ allowed: true, autoGrant: true });
+  });
+
+  it('revoked or expired access wins over an open app', () => {
+    const now = new Date('2026-12-10T00:00:00Z');
+    expect(decideAccess(user, 'sampforce', open, { status: 'revoked' }).reason).toBe('ACCESS_REVOKED');
+    expect(decideAccess(user, 'sampforce', open, { status: 'active', validUntil: new Date('2026-12-01') }, now).reason).toBe('ACCESS_REVOKED');
+    expect(decideAccess(user, 'sampforce', restricted, { status: 'active', roles: [], validUntil: new Date('2027-01-01') }, now)).toMatchObject({ allowed: true, roles: ['Admin'] });
   });
 });
 

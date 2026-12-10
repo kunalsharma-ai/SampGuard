@@ -4,9 +4,9 @@ import { Card, PageHeader, useLoad } from '../components/kit';
 
 interface Overview {
   users: { total: number; active: number; pendingActivation: number; disabled: number };
-  workspaces: number;
+  providers: number;
   applications: number;
-  pendingRegistrations: number;
+  accessRequests: number;
   activeSessions: number;
   failedLogins24h: number;
   loginsByDay: { date: string; success: number; failure: number }[];
@@ -34,12 +34,12 @@ export function OverviewPage() {
 
   return (
     <>
-      <PageHeader title="Overview" description="Every Sampledge login, account and application at a glance." />
+      <PageHeader title="Overview" description="Login methods (providers), apps (consumers) and users at a glance." />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Users" value={data.users.total} sub={`${data.users.active} active · ${data.users.pendingActivation} pending · ${data.users.disabled} disabled`} to="/users" />
-        <Kpi label="Workspaces (clients)" value={data.workspaces} to="/workspaces" />
-        <Kpi label="Applications" value={data.applications} to="/applications" />
-        <Kpi label="Sign-ups awaiting review" value={data.pendingRegistrations} to="/registrations" tone={data.pendingRegistrations ? 'warn' : undefined} />
+        <Kpi label="Applications (consumers)" value={data.applications} to="/applications" />
+        <Kpi label="Login methods on" value={data.providers} to="/providers" />
+        <Kpi label="App access requests" value={data.accessRequests} to="/users?access=requested" tone={data.accessRequests ? 'warn' : undefined} />
         <Kpi label="Active sessions" value={data.activeSessions} />
         <Kpi label="Failed logins (24 h)" value={data.failedLogins24h} to="/audit?action=login.failure" tone={data.failedLogins24h > 50 ? 'bad' : undefined} />
       </div>

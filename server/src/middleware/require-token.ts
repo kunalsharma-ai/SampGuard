@@ -58,10 +58,10 @@ export function requireToken(clientId: string) {
   };
 }
 
-const RANK: Record<ConsoleRole, number> = { read_only: 1, support_admin: 2, security_admin: 3, super_admin: 4 };
+const RANK: Record<ConsoleRole, number> = { viewer: 1, admin: 2, super_admin: 3 };
 
 /** Console access with a minimum console role (FR-CON-08). */
-export function requireAdmin(min: ConsoleRole = 'read_only') {
+export function requireAdmin(min: ConsoleRole = 'viewer') {
   const tokenCheck = requireToken(CONSOLE_CLIENT_ID);
   return (req: Request, res: Response, next: NextFunction) => {
     tokenCheck(req, res, (err?: unknown) => {
