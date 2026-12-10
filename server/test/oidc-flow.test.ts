@@ -17,6 +17,7 @@ import { toClientMetadata } from '../src/oidc/clients.js';
 import { buildGrant } from '../src/modules/interaction/grant.js';
 import { resourceFor } from '../src/oidc/built-in-clients.js';
 import { sha256 } from '../src/lib/crypto.js';
+import { amrForProvider, identityProviderFromAmr, pickHint } from '../src/modules/federation/broker.js';
 import type { ApplicationFields } from '../src/models/application.js';
 
 const ISSUER = 'http://localhost/oidc';
@@ -71,11 +72,14 @@ class MemoryAdapter implements Adapter {
 
 // Fake directory: one user with an entitlement to sampforce.
 const account = { id: '65f000000000000000000001', active: true, entitled: true };
-const findAccount: FindAccount = async (_ctx, sub) => {
+const findAccount: FindAccount = async (ctx, sub) => {
   if (sub !== account.id || !account.active || !account.entitled) return undefined;
+  // Same lookup as src/oidc/account.ts: which provider signed this person in.
+  const e = ctx.oidc?.entities as { AuthorizationCode?: { amr?: string[] }; RefreshToken?: { amr?: string[] }; Session?: { amr?: string[] } } | undefined;
+  const identity_provider = identityProviderFromAmr(e?.AuthorizationCode?.amr ?? e?.RefreshToken?.amr ?? e?.Session?.amr);
   return {
     accountId: sub,
-    claims: async () => ({ sub, email: 'user@example.com', email_verified: true, name: 'Test User', workspace_id: 'ws1', workspace_role: 'owner', app_roles: ['Admin'] }),
+    claims: async () => ({ sub, email: 'user@example.com', email_verified: true, name: 'Test User', given_name: 'Test', family_name: 'User', identity_provider, app_roles: ['Admin'] }),
   };
 };
 
@@ -112,7 +116,10 @@ beforeAll(async () => {
     try {
       const details = await provider.interactionDetails(req, res);
       const grantId = await buildGrant(provider, details, account.id);
-      await provider.interactionFinished(req, res, { login: { accountId: account.id }, consent: { grantId } }, { mergeWithLastSubmission: false });
+      // Stands in for a social sign-in when a provider hint is sent (real route: /federated/:key → provider → /federated/complete).
+      const hint = pickHint(details.params, [{ key: 'google', type: 'google' }]);
+      const login = hint ? { accountId: account.id, amr: amrForProvider(hint) } : { accountId: account.id };
+      await provider.interactionFinished(req, res, { login, consent: { grantId } }, { mergeWithLastSubmission: false });
     } catch (e) {
       next(e);
     }
@@ -262,5 +269,43 @@ describe('Authorization Code + PKCE end to end', () => {
       .send({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, code_verifier: b64url(randomBytes(32)) });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('invalid_grant');
+  });
+});
+
+describe('Sign-in broker (SampConnect)', () => {
+  it('passes kc_idp_hint through and puts identity_provider in the ID token, also after refresh', async () => {
+    const agent = request.agent(app);
+    const { code, verifier } = await authorize(agent, { kc_idp_hint: 'google' });
+    const tok = await request(app)
+      .post('/oidc/token')
+      .set('Authorization', basic(CLIENT_ID, SECRET))
+      .type('form')
+      .send({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, code_verifier: verifier });
+    expect(tok.status).toBe(200);
+    const id = await jwtVerify(tok.body.id_token, publicJwks, { issuer: ISSUER, audience: CLIENT_ID });
+    expect(id.payload.identity_provider).toBe('google');
+    expect(id.payload.given_name).toBe('Test');
+    expect(id.payload.family_name).toBe('User');
+
+    const r = await request(app)
+      .post('/oidc/token')
+      .set('Authorization', basic(CLIENT_ID, SECRET))
+      .type('form')
+      .send({ grant_type: 'refresh_token', refresh_token: tok.body.refresh_token });
+    expect(r.status).toBe(200);
+    const id2 = await jwtVerify(r.body.id_token, publicJwks, { issuer: ISSUER, audience: CLIENT_ID });
+    expect(id2.payload.identity_provider).toBe('google');
+  });
+
+  it('leaves identity_provider out for email & password sign-in', async () => {
+    const agent = request.agent(app);
+    const { code, verifier } = await authorize(agent);
+    const tok = await request(app)
+      .post('/oidc/token')
+      .set('Authorization', basic(CLIENT_ID, SECRET))
+      .type('form')
+      .send({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, code_verifier: verifier });
+    const id = await jwtVerify(tok.body.id_token, publicJwks, { issuer: ISSUER, audience: CLIENT_ID });
+    expect(id.payload.identity_provider).toBeUndefined();
   });
 });

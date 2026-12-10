@@ -12,6 +12,7 @@ import { checkAccess, type AccessDecision } from '../access/service.js';
 import { IP_BLOCKED_MESSAGE, ipIndex, recordHit } from '../ip-blocks/service.js';
 import { providersForClient, redeemTicket, startFederation } from '../federation/service.js';
 import { FederationError } from '../federation/client.js';
+import { amrForProvider, pickHint } from '../federation/broker.js';
 import type { NormalisedProfile } from '../../connectors/types.js';
 import { buildGrant, type Details } from './grant.js';
 
@@ -63,6 +64,9 @@ export function interactionRouter(provider: Provider): Router {
       const uid = encodeURIComponent(details.uid);
 
       if (details.prompt.name === 'login') {
+        // Provider hint (kc_idp_hint / idp_hint): skip the sign-in page and go straight to that provider.
+        const hint = pickHint(details.params, await providersForClient(String(details.params.client_id)));
+        if (hint) return res.redirect(303, `/api/v1/interaction/${uid}/federated/${encodeURIComponent(hint)}`);
         return res.redirect(303, `/signin?uid=${uid}`);
       }
 
@@ -210,7 +214,7 @@ export function interactionRouter(provider: Provider): Router {
       user.lastLoginAt = new Date();
       await user.save();
       await audit({ action: ticket.created ? 'user.signed_up' : 'login.success', actorId: accountId, actorEmail: user.email, clientId, req, meta: { method: ticket.provider } });
-      await provider.interactionFinished(req, res, { login: { accountId, amr: ['fed'], remember: true }, consent: { grantId } }, { mergeWithLastSubmission: false });
+      await provider.interactionFinished(req, res, { login: { accountId, amr: amrForProvider(ticket.provider), remember: true }, consent: { grantId } }, { mergeWithLastSubmission: false });
       return undefined;
     }),
   );

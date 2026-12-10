@@ -35,6 +35,9 @@ const userSchema = new Schema(
     emailVerified: { type: Boolean, default: false },
     passwordHash: { type: String, select: false },
     avatarUrl: { type: String, trim: true, maxlength: 1000 },
+    // As given by a social / company provider (OIDC given_name / family_name).
+    givenName: { type: String, trim: true, maxlength: 80 },
+    familyName: { type: String, trim: true, maxlength: 80 },
     identities: { type: [identitySchema], default: [] },
     consoleRole: { type: String, enum: [...CONSOLE_ROLES, null], default: null },
     activation: {

@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { User, type UserDoc } from '../models/user.js';
 import { checkAccess } from '../modules/access/service.js';
 import { ipIndex, recordHit } from '../modules/ip-blocks/service.js';
+import { identityProviderFromAmr } from '../modules/federation/broker.js';
 
 /** Routes where the caller is the user's browser (not an app server). */
 const BROWSER_ROUTES = new Set(['authorization', 'resume', 'end_session', 'end_session_confirm']);
@@ -38,6 +39,10 @@ export const findAccount: FindAccount = async (ctx, sub) => {
   const decision = clientId ? await checkAccess(user, clientId, { record: Boolean(ctx.oidc && BROWSER_ROUTES.has(ctx.oidc.route)) }) : undefined;
   if (decision && !decision.allowed) return undefined;
 
+  // amr of this sign-in: from the code / refresh token at the token endpoint, from the session in the browser.
+  const e = ctx.oidc?.entities as { AuthorizationCode?: { amr?: string[] }; RefreshToken?: { amr?: string[] }; Session?: { amr?: string[] } } | undefined;
+  const identityProvider = identityProviderFromAmr(e?.AuthorizationCode?.amr ?? e?.RefreshToken?.amr ?? e?.Session?.amr);
+
   return {
     accountId: sub,
     async claims() {
@@ -46,6 +51,9 @@ export const findAccount: FindAccount = async (ctx, sub) => {
         email: user.email,
         email_verified: Boolean(user.emailVerified),
         name: user.name,
+        given_name: user.givenName ?? undefined,
+        family_name: user.familyName ?? undefined,
+        identity_provider: identityProvider,
         updated_at: Math.floor(new Date(user.get('updatedAt') ?? Date.now()).getTime() / 1000),
         picture: user.avatarUrl ?? undefined,
         app_roles: decision?.roles ?? [],

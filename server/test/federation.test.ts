@@ -182,3 +182,38 @@ describe('catalog', () => {
     }
   });
 });
+
+describe('sign-in broker helpers (SampConnect)', async () => {
+  const { pickHint, providerList, identityProviderFromAmr, amrForProvider } = await import('../src/modules/federation/broker.js');
+  const offered = [
+    { key: 'password', type: 'password', displayName: 'Email & password' },
+    { key: 'google', type: 'google', displayName: 'Google' },
+    { key: 'acme-sso', type: 'oidc', displayName: 'Acme ID' },
+    { key: 'x', type: 'x', displayName: 'X' },
+  ];
+
+  it('accepts kc_idp_hint and idp_hint only for offered social providers', () => {
+    expect(pickHint({ kc_idp_hint: 'Google' }, offered)).toBe('google');
+    expect(pickHint({ idp_hint: 'acme-sso' }, offered)).toBe('acme-sso');
+    expect(pickHint({ kc_idp_hint: 'password' }, offered)).toBeUndefined();
+    expect(pickHint({ kc_idp_hint: 'facebook' }, offered)).toBeUndefined();
+    expect(pickHint({}, offered)).toBeUndefined();
+  });
+
+  it('lists providers in SampConnect shape, in order, without email & password or secrets', () => {
+    const out = providerList(offered);
+    expect(out).toEqual({
+      providers: [
+        { id: 'google', name: 'Google', enabled: true, display_order: 1, icon: 'google' },
+        { id: 'acme-sso', name: 'Acme ID', enabled: true, display_order: 2 },
+        { id: 'x', name: 'X', enabled: true, display_order: 3, icon: 'x' },
+      ],
+    });
+  });
+
+  it('round-trips the provider through amr', () => {
+    expect(identityProviderFromAmr(amrForProvider('linkedin'))).toBe('linkedin');
+    expect(identityProviderFromAmr(['pwd'])).toBeUndefined();
+    expect(identityProviderFromAmr(undefined)).toBeUndefined();
+  });
+});

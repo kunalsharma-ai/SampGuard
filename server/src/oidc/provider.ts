@@ -2,6 +2,7 @@ import Provider, { errors, type Configuration, type FindAccount, type KoaContext
 import type { JWK } from 'jose';
 import { safeEqual, sha256 } from '../lib/crypto.js';
 import { RESOURCE_SCOPE, clientIdFromResource, resourceFor } from './built-in-clients.js';
+import { HINT_PARAMS } from '../modules/federation/broker.js';
 import { renderErrorPage, renderLogoutPage, renderPostLogoutPage } from './pages.js';
 
 export interface ProviderOptions {
@@ -35,9 +36,10 @@ export function createProvider(opts: ProviderOptions): Provider {
       short: { httpOnly: true, sameSite: 'lax', signed: true, secure: opts.production },
     },
     claims: {
-      openid: ['sub'],
+      // identity_provider: which login method was used (e.g. "google"); absent for email & password.
+      openid: ['sub', 'identity_provider'],
       email: ['email', 'email_verified'],
-      profile: ['name', 'picture', 'updated_at'],
+      profile: ['name', 'given_name', 'family_name', 'picture', 'updated_at'],
       entitlements: ['app_roles'],
     },
     // 'access' is a RESOURCE scope (see resourceIndicators), not an OIDC scope.
@@ -49,6 +51,8 @@ export function createProvider(opts: ProviderOptions): Provider {
       clientAuthSigningAlgValues: ['RS256', 'PS256', 'ES256'],
     },
     pkce: { required: () => true },
+    // Provider hint: kc_idp_hint (Keycloak's name, used by SampConnect) or idp_hint.
+    extraParams: [...HINT_PARAMS],
     responseTypes: ['code'],
     features: {
       devInteractions: { enabled: false },
