@@ -20,6 +20,8 @@ export interface FederatedProfile {
   email?: string;
   emailVerified: boolean;
   name?: string;
+  givenName?: string;
+  familyName?: string;
   avatarUrl?: string;
 }
 
@@ -200,7 +202,9 @@ export async function readProfile(
       email: str(c.email) ?? (p.type === 'microsoft' ? str(c.preferred_username) : undefined),
       // Microsoft only vouches for the email when the optional claim xms_edov (email domain owner verified) is configured.
       emailVerified: p.type === 'microsoft' ? truthy(c.xms_edov) || c.xms_edov === 1 : truthy(c.email_verified),
-      name: str(c.name) ?? [str(c.given_name), str(c.family_name)].filter(Boolean).join(' ') ?? undefined,
+      name: str(c.name) ?? ([str(c.given_name), str(c.family_name)].filter(Boolean).join(' ') || undefined),
+      givenName: str(c.given_name),
+      familyName: str(c.family_name),
       avatarUrl: str(c.picture),
     };
     if (p.type === 'oidc' && !profile.email && accessToken) {
@@ -219,6 +223,8 @@ export async function readProfile(
         const u = JSON.parse(ctx.appleUser) as { name?: { firstName?: string; lastName?: string } };
         const n = [u.name?.firstName, u.name?.lastName].filter(Boolean).join(' ');
         if (n) profile.name = n;
+        if (u.name?.firstName) profile.givenName = u.name.firstName;
+        if (u.name?.lastName) profile.familyName = u.name.lastName;
       } catch {
         /* Apple sends the name only once; ignore if malformed */
       }
@@ -245,7 +251,14 @@ export async function readProfile(
       profile = { subject: String(u.id), email: confirmed, emailVerified: Boolean(confirmed), name: str(u.name), avatarUrl: str(u.profile_image_url) };
     } else if (p.type === 'zoho') {
       const u = await getJson(ep.userinfo!, { headers: { authorization: `Zoho-oauthtoken ${accessToken}` } });
-      profile = { subject: String(u.ZUID ?? ''), email: str(u.Email), emailVerified: false, name: str(u.Display_Name) ?? [str(u.First_Name), str(u.Last_Name)].filter(Boolean).join(' ') };
+      profile = {
+        subject: String(u.ZUID ?? ''),
+        email: str(u.Email),
+        emailVerified: false,
+        name: str(u.Display_Name) ?? [str(u.First_Name), str(u.Last_Name)].filter(Boolean).join(' '),
+        givenName: str(u.First_Name),
+        familyName: str(u.Last_Name),
+      };
     } else {
       throw new FederationError('NOT_SUPPORTED', 'Unsupported provider type.');
     }

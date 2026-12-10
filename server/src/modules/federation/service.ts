@@ -33,8 +33,9 @@ export interface DoneTicket {
 }
 
 /** Providers a sign-in page may offer for this app, in display order (no secrets). */
-export async function providersForClient(clientId: string) {
-  const app = await Application.findOne({ clientId, isDeleted: false }).select('enabledProviders').lean<{ enabledProviders?: string[] }>();
+/** Enabled login methods offered for an app (every enabled one when no app is given), in button order. */
+export async function providersForClient(clientId?: string) {
+  const app = clientId ? await Application.findOne({ clientId, isDeleted: false }).select('enabledProviders').lean<{ enabledProviders?: string[] }>() : null;
   const allowed = app?.enabledProviders?.length ? new Set(app.enabledProviders) : null;
   const list = await LoginProvider.find({ enabled: true }).sort({ order: 1, displayName: 1 }).lean<LoginProviderFields[]>();
   return list
@@ -116,13 +117,22 @@ export async function redeemTicket(ticket: string): Promise<DoneTicket | null> {
  * 3. Email unverified but already used → refuse ("sign in the usual way").
  * 4. New email → create the user (if this provider allows sign-up).
  */
+/** Profile fields the user does not have yet (never overwrites what is there). */
+function fillBlanks(user: { avatarUrl?: string | null; givenName?: string | null; familyName?: string | null }, profile: FederatedProfile) {
+  const out: Record<string, string> = {};
+  if (!user.avatarUrl && profile.avatarUrl) out.avatarUrl = profile.avatarUrl;
+  if (!user.givenName && profile.givenName) out.givenName = profile.givenName.slice(0, 80);
+  if (!user.familyName && profile.familyName) out.familyName = profile.familyName.slice(0, 80);
+  return out;
+}
+
 export async function resolveUser(p: LoginProviderFields, profile: FederatedProfile): Promise<{ user: UserDoc; created: boolean }> {
   const now = new Date();
   const byIdentity = await User.findOne({ identities: { $elemMatch: { provider: p.key, subject: profile.subject } } });
   if (byIdentity) {
     await User.updateOne(
       { _id: byIdentity._id, identities: { $elemMatch: { provider: p.key, subject: profile.subject } } },
-      { $set: { 'identities.$.lastUsedAt': now, ...(profile.avatarUrl && !byIdentity.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}) } },
+      { $set: { 'identities.$.lastUsedAt': now, ...fillBlanks(byIdentity, profile) } },
     );
     return { user: byIdentity, created: false };
   }
@@ -147,7 +157,7 @@ export async function resolveUser(p: LoginProviderFields, profile: FederatedProf
       existing.status = 'active';
       existing.set('activation', undefined);
     }
-    if (!existing.avatarUrl && profile.avatarUrl) existing.avatarUrl = profile.avatarUrl;
+    existing.set(fillBlanks(existing, profile));
     await existing.save();
     return { user: existing, created: false };
   }
@@ -157,6 +167,8 @@ export async function resolveUser(p: LoginProviderFields, profile: FederatedProf
     email: profile.email,
     name: profile.name || profile.email.split('@')[0],
     avatarUrl: profile.avatarUrl,
+    givenName: profile.givenName,
+    familyName: profile.familyName,
     status: 'active',
     emailVerified: profile.emailVerified,
     identities: [identity],

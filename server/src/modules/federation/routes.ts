@@ -1,7 +1,9 @@
 import express, { Router, type Request, type Response } from 'express';
 import { handle } from '../../lib/http.js';
 import { audit } from '../../lib/audit.js';
-import { finishFederation } from './service.js';
+import { finishFederation, providersForClient } from './service.js';
+import { providerList } from './broker.js';
+import { Application } from '../../models/application.js';
 
 const pick = (v: unknown) => (typeof v === 'string' ? v.slice(0, 4096) : undefined);
 
@@ -32,6 +34,25 @@ export function federationRouter(): Router {
     return res.redirect(303, `/signin?${qs.toString()}`);
   };
   router.get('/callback/:key', handle(run));
+
+  /**
+   * Public list of enabled sign-in providers, for apps that draw their own
+   * buttons (SampConnect). Display data only. With ?client_id= the list is the
+   * one that app offers. Response shape is fixed by the consumer:
+   * { providers: [{ id, name, enabled, display_order, icon? }] } — not wrapped in { data }.
+   */
+  router.get(
+    '/providers',
+    handle(async (req, res) => {
+      const clientId = typeof req.query.client_id === 'string' ? req.query.client_id.slice(0, 100) : undefined;
+      if (clientId && !(await Application.exists({ clientId, isDeleted: false }))) {
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Unknown client_id.' } });
+        return;
+      }
+      res.set('Cache-Control', 'public, max-age=30');
+      res.json(providerList(await providersForClient(clientId)));
+    }),
+  );
   router.post('/callback/:key', express.urlencoded({ extended: false, limit: '16kb' }), handle(run));
   return router;
 }

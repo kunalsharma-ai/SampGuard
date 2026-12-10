@@ -100,3 +100,26 @@ Events (NATS): `access.granted`, `access.revoked`, `access.removed` replace `ent
 Verified in the build environment: server typecheck, lint, build and 51 tests (incl. 16 federation tests with mocked providers and the end-to-end OIDC flow); console and workspace `tsc` + `vite build`.
 
 Not verified: a live run against MongoDB/Redis/NATS, real sign-ins with each provider (needs real client IDs and the public callback URL), and the new console/sign-in pages in a browser against a live server.
+
+## 8. Using SampGuard as a sign-in broker (SampConnect)
+
+Some apps draw their own "Continue with Google" buttons and use SampGuard only as the broker (SampConnect's handover, 10 Dec 2026). SampGuard supports this without Keycloak:
+
+| SampConnect needs | SampGuard |
+|---|---|
+| Confidential client, `client_secret_basic`, code + PKCE S256, no implicit / ROPC | App type **Web app** (pre-registered as `sampconnect`). Secret shown once, stored hashed |
+| Exact redirect URI `https://<sampconnect-domain>/api/v1/auth/social/callback`, post-logout `https://<sampconnect-domain>/login` | Set on the app page, one entry per environment domain |
+| Scopes `openid email profile`, RS256 ID token, JWKS | Yes. Discovery: `<issuer>/.well-known/openid-configuration` |
+| Claims `sub`, `email`, `email_verified`, `name`, `given_name`, `family_name`, `picture` | Yes. `sub` = SampGuard user ID (stable, never reused). `given_name` / `family_name` only when a provider gave them |
+| `identity_provider` claim | Yes: the login-method key (e.g. `google`). Left out for email & password. Survives refresh. Recorded internally as amr `idp:<key>` |
+| Provider hint `kc_idp_hint=<alias>` | Yes (`idp_hint` also works). An enabled method offered for the app → straight to that provider; unknown hint → normal sign-in page. If the person already has a SampGuard session, it is reused (single sign-on, like Keycloak) and `identity_provider` names the method of that session |
+| Provider list | `GET <SampGuard>/api/v1/federation/providers?client_id=sampconnect` → `{ "providers": [{ "id", "name", "enabled": true, "display_order", "icon"? }] }`. Public, display data only, cached 30 s. No Keycloak service account needed |
+| Provider aliases `google`, `linkedin`, `microsoft`, `facebook`, `x`, `apple`, `github` | These are the default keys when the method is added without a custom key |
+| Provider consoles register the broker callback | `https://<SampGuard>/api/v1/federation/callback/<key>` (not SampConnect's) |
+
+Set the SampConnect app's access policy to **Open** if anyone may create a SampConnect account, and switch on "New people may create an account" on each provider.
+
+**Differences to tell SampConnect:**
+- A provider that shares **no email** (often X, sometimes Facebook) is refused by SampGuard today ("did not share an email address"). SampGuard does not yet ask for an email and code itself.
+- SampGuard **links** a social login to an existing SampGuard user when the provider says the email is **verified**. So Google and Microsoft with the same verified email give the **same `sub`**; SampConnect will see one person. Unverified emails are never linked.
+- `end_session_endpoint` is on (RP-initiated logout) and back-channel logout is available.
