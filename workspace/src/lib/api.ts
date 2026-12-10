@@ -32,7 +32,7 @@ export interface PublicConfig {
   consoleClientId: string;
   workspaceClientId: string;
   scope: string;
-  registrationEnabled: boolean;
+  signupEnabled: boolean;
 }
 
 let cfg: Promise<PublicConfig> | undefined;

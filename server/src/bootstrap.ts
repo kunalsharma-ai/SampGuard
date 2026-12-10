@@ -1,5 +1,6 @@
 import { Application } from './models/application.js';
 import { User } from './models/user.js';
+import { LoginProvider } from './models/login-provider.js';
 import { hashPassword, passwordPolicyErrors } from './lib/password.js';
 import { logger } from './lib/logger.js';
 import type { Config } from './config/index.js';
@@ -20,9 +21,22 @@ export const DEFAULT_APPS = [
  * Idempotent start-up tasks:
  *  1. Register the Samp* apps as drafts (no redirect URIs, no secret — an admin
  *     configures them in the console before they can be used).
- *  2. If no super admin exists and BOOTSTRAP_ADMIN_* are set, create one.
+ *  2. Make sure "Email & password" exists as a login method (on by default).
+ *  3. Migrate data from v0.1 (workspaces / 4 console roles) to the simpler model.
+ *  4. If no super admin exists and BOOTSTRAP_ADMIN_* are set, create one.
  */
 export async function bootstrap(cfg: Config): Promise<void> {
+  await LoginProvider.updateOne(
+    { type: 'password' },
+    { $setOnInsert: { key: 'password', type: 'password', displayName: 'Email & password', enabled: true, order: 1000, allowSignup: true, createdBy: 'system' } },
+    { upsert: true },
+  );
+
+  // v0.1 → v0.2: console roles became super_admin / admin / viewer; workspace memberships were removed.
+  await User.collection.updateMany({ consoleRole: { $in: ['security_admin', 'support_admin'] } }, { $set: { consoleRole: 'admin' } });
+  await User.collection.updateMany({ consoleRole: 'read_only' }, { $set: { consoleRole: 'viewer' } });
+  await User.collection.updateMany({ memberships: { $exists: true } }, { $unset: { memberships: '' } });
+
   for (const app of DEFAULT_APPS) {
     await Application.updateOne(
       { clientId: app.clientId },
@@ -58,7 +72,7 @@ export async function bootstrap(cfg: Config): Promise<void> {
   const passwordHash = await hashPassword(cfg.BOOTSTRAP_ADMIN_PASSWORD);
   await User.updateOne(
     { email },
-    { $set: { consoleRole: 'super_admin', status: 'active', emailVerified: true, passwordHash }, $setOnInsert: { email, name: 'Super Admin', memberships: [] } },
+    { $set: { consoleRole: 'super_admin', status: 'active', emailVerified: true, passwordHash }, $setOnInsert: { email, name: 'Super Admin', identities: [] } },
     { upsert: true },
   );
   logger.info({ email }, 'Bootstrap super admin created — change the password after first sign-in and remove BOOTSTRAP_ADMIN_PASSWORD from .env');

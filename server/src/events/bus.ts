@@ -12,11 +12,10 @@ export type EventName =
   | 'user.updated'
   | 'user.disabled'
   | 'user.enabled'
-  | 'entitlement.granted'
-  | 'entitlement.revoked'
+  | 'access.granted'
+  | 'access.revoked'
+  | 'access.removed'
   | 'session.revoked'
-  | 'registration.verified'
-  | 'registration.approved'
   | 'application.created'
   | 'application.updated';
 

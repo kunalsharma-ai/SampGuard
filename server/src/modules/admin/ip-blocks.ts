@@ -66,7 +66,7 @@ export function ipBlocksRouter(): Router {
 
   router.get(
     '/',
-    requireAdmin('read_only'),
+    requireAdmin('viewer'),
     handle(async (req, res) => {
       const q = parse(listSchema, req.query);
       const now = new Date();
@@ -102,7 +102,7 @@ export function ipBlocksRouter(): Router {
   /** Recent sign-in IPs of one or more users — helps admins pick what to block. */
   router.get(
     '/recent-ips',
-    requireAdmin('read_only'),
+    requireAdmin('viewer'),
     handle(async (req, res) => {
       const ids = parse(z.array(objectId).min(1).max(50), String(req.query.userIds ?? '').split(',').filter(Boolean));
       const rows = await AuditEvent.aggregate<{ _id: string; last: Date; count: number; users: string[] }>([
@@ -119,7 +119,7 @@ export function ipBlocksRouter(): Router {
 
   router.post(
     '/',
-    requireAdmin('security_admin'),
+    requireAdmin('admin'),
     handle(async (req, res) => {
       const input = parse(createSchema, req.body);
       const entries = validateEntries(input.entries);
@@ -173,7 +173,7 @@ export function ipBlocksRouter(): Router {
   // Lift a block (kept for the audit trail, never hard-deleted).
   router.delete(
     '/:id',
-    requireAdmin('security_admin'),
+    requireAdmin('admin'),
     handle(async (req, res) => {
       const id = parse(objectId, req.params.id);
       const admin = actor(req);

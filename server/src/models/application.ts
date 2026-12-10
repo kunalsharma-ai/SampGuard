@@ -4,9 +4,11 @@ import { auditFields, crudConfig } from './common.js';
 
 export const APP_TYPES = ['web', 'spa', 'native', 'machine'] as const;
 export const APP_STATUSES = ['draft', 'active', 'maintenance', 'retired'] as const;
+/** open: any signed-in user gets access on first use · restricted: only users an admin added */
+export const ACCESS_POLICIES = ['open', 'restricted'] as const;
 
 /**
- * A connected application = an OIDC client. Adding one in the console makes it
+ * A consumer application = an OIDC client. Adding one in the console makes it
  * usable immediately (the OIDC adapter reads clients from this collection).
  * The client secret is stored ONLY as a SHA-256 hash (secret shown once).
  */
@@ -22,6 +24,9 @@ const applicationSchema = new Schema({
   postLogoutRedirectUris: { type: [String], default: [] },
   backchannelLogoutUri: { type: String, trim: true },
   roles: { type: [String], default: ['User'] },
+  defaultRole: { type: String, trim: true }, // given to users who join an open app (default: first role)
+  accessPolicy: { type: String, enum: ACCESS_POLICIES, default: 'restricted' },
+  enabledProviders: { type: [String], default: [] }, // LoginProvider keys; empty = every enabled provider
   allowClientCredentials: { type: Boolean, default: false },
   secretHash: { type: String, select: false },
   secretRotatedAt: { type: Date },
