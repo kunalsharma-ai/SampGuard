@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
 import { api, apiPaged, ApiError, publicConfig } from './api';
+import { startErrorMessage } from './start-error';
+import { Alert, AuthLayout, Button } from '../components/ui';
 
 /** The console is a public OIDC client of SampGuard (Code + PKCE), audience = sampguard-console. */
 const BASE = `${window.location.origin}/admin`;
@@ -21,6 +23,9 @@ export function userManager(): Promise<UserManager> {
         loadUserInfo: false,
       }),
   );
+  manager.catch(() => {
+    manager = undefined;
+  });
   return manager;
 }
 
@@ -42,22 +47,28 @@ export function useAuth(): AuthState {
 
 export function AuthProvider({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [startError, setStartError] = useState<ReturnType<typeof startErrorMessage> | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const um = await userManager();
-      um.events.addUserLoaded((u) => {
-        if (!cancelled) setUser(u);
-      });
-      const u = await um.getUser();
-      if (u && !u.expired) setUser(u);
-      else await um.signinRedirect({ state: { returnTo: window.location.pathname.replace(/^\/admin/, '') || '/' } });
+      try {
+        const um = await userManager();
+        um.events.addUserLoaded((u) => {
+          if (!cancelled) setUser(u);
+        });
+        const u = await um.getUser();
+        if (u && !u.expired) setUser(u);
+        else await um.signinRedirect({ state: { returnTo: window.location.pathname.replace(/^\/admin/, '') || '/' } });
+      } catch (e) {
+        if (!cancelled) setStartError(startErrorMessage(e));
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const signOut = useCallback(async () => {
     const um = await userManager();
@@ -85,6 +96,22 @@ export function AuthProvider({ children, fallback }: { children: ReactNode; fall
   const callPaged = useCallback(<T,>(path: string) => apiPaged<T>(path, user?.access_token), [user]);
   const isSuperAdmin = ((user?.profile as { app_roles?: string[] } | undefined)?.app_roles ?? []).includes('super_admin');
 
+  if (!user && startError)
+    return (
+      <AuthLayout title={startError.title}>
+        <Alert>{startError.message}</Alert>
+        {startError.detail && <p className="mt-3 break-words text-xs text-slate-400">{startError.detail}</p>}
+        <Button
+          className="mt-6"
+          onClick={() => {
+            setStartError(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Try again
+        </Button>
+      </AuthLayout>
+    );
   if (!user) return <>{fallback}</>;
   return <Ctx.Provider value={{ user, call, callPaged, isSuperAdmin, signOut }}>{children}</Ctx.Provider>;
 }
