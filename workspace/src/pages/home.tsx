@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { User } from 'oidc-client-ts';
 import { api, ApiError, post } from '../lib/api';
 import { currentUser, signIn, signOut } from '../lib/auth';
+import { startErrorMessage } from '../lib/start-error';
 import { strength } from './activate';
-import { Alert, Button, Field, Logo, Spinner } from '../components/ui';
+import { Alert, AuthLayout, Button, Field, Logo, Spinner } from '../components/ui';
 
 interface Me {
   id: string;
@@ -32,10 +33,15 @@ export function HomePage() {
   const [apps, setApps] = useState<LauncherApp[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showPw, setShowPw] = useState(false);
+  const [startError, setStartError] = useState<ReturnType<typeof startErrorMessage> | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    currentUser().then((u) => (u ? setUser(u) : void signIn('/')));
-  }, []);
+    // Not signed in → go to the SampGuard sign-in screen. Any failure is shown (it used to leave the spinner forever).
+    currentUser()
+      .then((u) => (u ? setUser(u) : signIn('/')))
+      .catch((e: unknown) => setStartError(startErrorMessage(e)));
+  }, [attempt]);
 
   const load = useCallback(async (u: User) => {
     try {
@@ -52,6 +58,22 @@ export function HomePage() {
     if (user) void load(user);
   }, [user, load]);
 
+  if (!user && startError)
+    return (
+      <AuthLayout title={startError.title}>
+        <Alert>{startError.message}</Alert>
+        {startError.detail && <p className="mt-3 break-words text-xs text-slate-400">{startError.detail}</p>}
+        <Button
+          className="mt-6"
+          onClick={() => {
+            setStartError(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Try again
+        </Button>
+      </AuthLayout>
+    );
   if (!user || (!me && !error)) return <Spinner label="Opening your workspace…" />;
 
   const firstName = me?.name.split(' ')[0] ?? '';
