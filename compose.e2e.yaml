@@ -1,0 +1,129 @@
+# End-to-end test overlay (Cypress). See e2e/README.md.
+#
+#   docker network create publicweb            # once, if it does not exist yet
+#   docker compose --env-file e2e/.env.e2e -f compose.yaml -f compose.e2e.yaml up -d --build --wait
+#   docker compose --env-file e2e/.env.e2e -f compose.yaml -f compose.e2e.yaml run --rm cypress
+#
+# Adds test-only helpers next to the normal stack:
+#   certs     one-shot job: makes a throw-away CA + certificate for the mock IdP
+#   mock-idp  fake social / OpenID Connect provider (HTTPS 9443 for SampGuard, HTTP 9080 for the tests)
+#   mailpit   catches every mail SampGuard sends (SMTP 1025, web/API 8025)
+#   cypress   runs the specs; shares the gateway's network namespace so the browser sees
+#             http://localhost:8080 — a "secure context", which PKCE in the SPAs needs.
+#
+# Same rules as compose.yaml: no ports, no container_name, only the gateway joins publicweb.
+# Never use this overlay in production: mail goes to a catcher and the server trusts a test CA.
+
+x-helper: &helper
+  restart: "no"
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  networks:
+    - sampguard
+
+services:
+  certs:
+    <<: *helper
+    image: alpine/openssl:3.3.2
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        cd /certs
+        if [ ! -f idp.crt ]; then
+          openssl req -x509 -newkey rsa:2048 -nodes -days 30 -keyout idp.key -out idp.crt \
+            -subj "/CN=mock-idp" -addext "subjectAltName=DNS:mock-idp" -addext "basicConstraints=critical,CA:TRUE"
+          chmod 644 idp.key idp.crt
+        fi
+    volumes:
+      - e2e-certs:/certs
+    cap_drop: []   # openssl writes files as root in the volume
+
+  mock-idp:
+    <<: *helper
+    restart: unless-stopped
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    environment:
+      IDP_ISSUER: https://mock-idp:9443
+      IDP_CLIENT_ID: ${E2E_IDP_CLIENT_ID:-e2e-idp-client}
+      IDP_CLIENT_SECRET: ${E2E_IDP_CLIENT_SECRET:-e2e-idp-secret}
+    volumes:
+      - ./e2e/mock-idp:/app:ro
+      - e2e-certs:/certs:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9080/__control/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    <<: *helper
+    restart: unless-stopped
+    image: axllent/mailpit:v1.21.8
+    environment:
+      MP_MAX_MESSAGES: "5000"
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  server:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      MAIL_FROM: SampGuard E2E <no-reply@e2e.test>
+      NODE_EXTRA_CA_CERTS: /certs/idp.crt
+    volumes:
+      - e2e-certs:/certs:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_healthy
+      mock-idp:
+        condition: service_healthy
+
+  cypress:
+    restart: "no"
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    profiles: [e2e]
+    network_mode: "service:sampguard"
+    image: cypress/included:13.17.0
+    working_dir: /e2e
+    entrypoint: ["sh", "-c"]
+    command:
+      - npm ci --no-audit --no-fund && npx cypress run ${CYPRESS_ARGS:-}
+    environment:
+      CYPRESS_INSTALL_BINARY: "0"
+      CYPRESS_BASE_URL: http://localhost:8080
+      E2E_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?BOOTSTRAP_ADMIN_EMAIL is required}
+      E2E_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?BOOTSTRAP_ADMIN_PASSWORD is required}
+      E2E_MAILPIT_URL: http://mailpit:8025
+      E2E_IDP_CONTROL_URL: http://mock-idp:9080
+      E2E_IDP_ISSUER: https://mock-idp:9443
+      E2E_IDP_CLIENT_ID: ${E2E_IDP_CLIENT_ID:-e2e-idp-client}
+      E2E_IDP_CLIENT_SECRET: ${E2E_IDP_CLIENT_SECRET:-e2e-idp-secret}
+      E2E_REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
+    volumes:
+      - ./e2e:/e2e
+      - /e2e/node_modules
+    depends_on:
+      sampguard:
+        condition: service_healthy
+
+volumes:
+  e2e-certs:

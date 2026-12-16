@@ -89,6 +89,10 @@ Then open `PUBLIC_URL/admin/` and sign in with the bootstrap admin. Full checkli
 
 Only the gateway service `sampguard` is attached to `publicweb`; no service publishes a port. Details: [Developer Guide §2 and §12](docs/09-developer-guide.md) and [ADR 0001](docs/adr/0001-docker-compose-topology.md).
 
+## End-to-end tests
+
+Cypress suite (browser journeys, OIDC protocol, admin API, security, rate limits) with a mock social provider and a mail catcher: see [e2e/README.md](e2e/README.md).
+
 ## Licence
 
 Proprietary — © Frequent Research / Sampledge. All rights reserved.
