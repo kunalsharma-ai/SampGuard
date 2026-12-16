@@ -163,3 +163,27 @@ describe('application → OIDC client metadata (FR-APP-*)', () => {
     expect(toClientMetadata({ ...app, allowClientCredentials: true } as typeof app)!.grant_types).toContain('client_credentials');
   });
 });
+
+describe('errorHandler body-parser errors', () => {
+  it('answers 413 for a body over the limit and 400 for broken JSON, never 500', async () => {
+    const { default: express } = await import('express');
+    const { errorHandler } = await import('../src/lib/http.js');
+    const app = express();
+    app.use(express.json({ limit: '1kb' }));
+    app.post('/echo', (_req, res) => void res.json({ ok: true }));
+    app.use(errorHandler);
+    const server = app.listen(0);
+    try {
+      const { port } = server.address() as { port: number };
+      const post = (body: string) => fetch(`http://127.0.0.1:${port}/echo`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      const big = await post(JSON.stringify({ x: 'a'.repeat(4000) }));
+      expect(big.status).toBe(413);
+      expect(((await big.json()) as { error: { code: string } }).error.code).toBe('PAYLOAD_TOO_LARGE');
+      const broken = await post('{"x":');
+      expect(broken.status).toBe(400);
+      expect(((await broken.json()) as { error: { code: string } }).error.code).toBe('INVALID_JSON');
+    } finally {
+      server.close();
+    }
+  });
+});

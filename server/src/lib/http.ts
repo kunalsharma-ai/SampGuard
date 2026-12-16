@@ -51,6 +51,16 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     res.status(400).json({ error: { code: 'INVALID_JSON', message: 'Request body is not valid JSON.' } });
     return;
   }
+  // Errors raised by body-parser carry their own 4xx status (e.g. 413 for a body over the size limit).
+  if (err && typeof err === 'object' && 'type' in err && String((err as { type: string }).type).startsWith('entity.')) {
+    const status = Number((err as { status?: number }).status);
+    if (status === 413) {
+      res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'The request is too large.' } });
+      return;
+    }
+    res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'The request could not be read.' } });
+    return;
+  }
   logger.error({ err, path: req.path, requestId: req.headers['x-request-id'] }, 'Unhandled error');
   res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again.' } });
 }
