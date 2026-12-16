@@ -22,6 +22,9 @@ export function userManager(): Promise<UserManager> {
         loadUserInfo: false,
       }),
   );
+  manager.catch(() => {
+    manager = undefined;
+  });
   return manager;
 }
 
