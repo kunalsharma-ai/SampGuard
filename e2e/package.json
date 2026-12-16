@@ -1,0 +1,18 @@
+{
+  "name": "sampguard-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "End-to-end tests (Cypress) for SampGuard: sign-in, sign-up, social login, OIDC protocol, access policy, admin console and security.",
+  "scripts": {
+    "cy:open": "cypress open",
+    "cy:run": "cypress run",
+    "typecheck": "tsc --noEmit",
+    "mock-idp": "node mock-idp/server.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.0.0",
+    "cypress": "13.17.0",
+    "ioredis": "5.4.2",
+    "typescript": "5.7.3"
+  }
+}
