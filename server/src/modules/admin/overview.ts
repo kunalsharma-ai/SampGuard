@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { handle, ok, parse } from '../../lib/http.js';
 import { requireAdmin } from '../../middleware/require-token.js';
 import { User } from '../../models/user.js';
-import { Workspace } from '../../models/workspace.js';
+import { AppAccess } from '../../models/app-access.js';
+import { LoginProvider } from '../../models/login-provider.js';
 import { Application } from '../../models/application.js';
-import { Registration } from '../../models/registration.js';
 import { AuditEvent } from '../../models/audit-event.js';
 import { mongoDb } from '../../db/mongo.js';
 
@@ -15,19 +15,19 @@ export function overviewRouter(): Router {
 
   router.get(
     '/overview',
-    requireAdmin('read_only'),
+    requireAdmin('viewer'),
     handle(async (_req, res) => {
       const since = new Date(Date.now() - 7 * 24 * 3600 * 1000);
       since.setUTCHours(0, 0, 0, 0);
-      const [users, active, pendingActivation, disabled, workspaces, apps, pendingRegs, loginsByDay, loginsByApp, failed, sessions] =
+      const [users, active, pendingActivation, disabled, providers, apps, accessRequests, loginsByDay, loginsByApp, failed, sessions] =
         await Promise.all([
           User.countDocuments({}),
           User.countDocuments({ status: 'active' }),
           User.countDocuments({ status: 'pending_activation' }),
           User.countDocuments({ status: 'disabled' }),
-          Workspace.countDocuments({ isDeleted: false }),
+          LoginProvider.countDocuments({ enabled: true }),
           Application.countDocuments({ isDeleted: false, status: { $ne: 'retired' } }),
-          Registration.countDocuments({ isDeleted: false, status: { $in: ['new', 'verified', 'needs_info'] } }),
+          AppAccess.countDocuments({ status: 'requested' }),
           AuditEvent.aggregate<{ _id: string; success: number; failure: number }>([
             { $match: { action: { $in: ['login.success', 'login.failure'] }, createdAt: { $gte: since } } },
             {
@@ -56,9 +56,9 @@ export function overviewRouter(): Router {
       }
       ok(res, {
         users: { total: users, active, pendingActivation, disabled },
-        workspaces,
+        providers,
         applications: apps,
-        pendingRegistrations: pendingRegs,
+        accessRequests,
         activeSessions: sessions,
         failedLogins24h: failed,
         loginsByDay: days,
@@ -77,7 +77,7 @@ export function overviewRouter(): Router {
 
   router.get(
     '/audit',
-    requireAdmin('read_only'),
+    requireAdmin('viewer'),
     handle(async (req, res) => {
       const q = parse(auditQuery, req.query);
       const filter: Record<string, unknown> = {};

@@ -5,19 +5,18 @@ import './index.css';
 import { AuthProvider, useAuth, userManager } from './lib/auth';
 import { Alert, AuthLayout, Logo, Spinner } from './components/ui';
 import { OverviewPage } from './pages/overview';
-import { RegistrationsPage } from './pages/registrations';
 import { ApplicationDetailPage, ApplicationsPage } from './pages/applications';
-import { WorkspaceDetailPage, WorkspacesPage } from './pages/workspaces';
+import { ProvidersPage } from './pages/providers';
 import { UserDetailPage, UsersPage } from './pages/users';
 import { AuditPage } from './pages/audit';
 import { IpBlocksPage } from './pages/ip-blocks';
 
 const NAV = [
   { to: '/', label: 'Overview', end: true },
-  { to: '/registrations', label: 'Sign-ups' },
   { to: '/applications', label: 'Applications' },
-  { to: '/workspaces', label: 'Workspaces' },
+  { to: '/providers', label: 'Login methods' },
   { to: '/users', label: 'Users' },
+  { to: '/admins', label: 'Admins' },
   { to: '/ip-blocks', label: 'IP blocking' },
   { to: '/audit', label: 'Audit log' },
 ];
@@ -127,12 +126,11 @@ const router = createBrowserRouter(
       element: <Protected />,
       children: [
         { path: '/', element: <OverviewPage /> },
-        { path: '/registrations', element: <RegistrationsPage /> },
         { path: '/applications', element: <ApplicationsPage /> },
         { path: '/applications/:id', element: <ApplicationDetailPage /> },
-        { path: '/workspaces', element: <WorkspacesPage /> },
-        { path: '/workspaces/:id', element: <WorkspaceDetailPage /> },
-        { path: '/users', element: <UsersPage /> },
+        { path: '/providers', element: <ProvidersPage /> },
+        { path: '/users', element: <UsersPage key="users" /> },
+        { path: '/admins', element: <UsersPage key="admins" adminsOnly /> },
         { path: '/users/:id', element: <UserDetailPage /> },
         { path: '/ip-blocks', element: <IpBlocksPage /> },
         { path: '/audit', element: <AuditPage /> },

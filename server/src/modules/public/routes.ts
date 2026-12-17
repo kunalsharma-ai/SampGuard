@@ -5,12 +5,11 @@ import { consume, rl } from '../../lib/rate-limit.js';
 import { mongoReady } from '../../db/mongo.js';
 import { redisReady } from '../../db/redis.js';
 import { busReady } from '../../events/bus.js';
-import { Application } from '../../models/application.js';
+import { LoginProvider } from '../../models/login-provider.js';
 import { CONSOLE_CLIENT_ID, RESOURCE_SCOPE, WORKSPACE_CLIENT_ID } from '../../oidc/built-in-clients.js';
-import { activationSchema, registrationSchema, tokenSchema } from '../registrations/schemas.js';
-import { activateAccount, submitRegistration, verifyRegistrationEmail } from '../registrations/service.js';
+import { activateAccount, activationSchema, signup, signupSchema } from '../accounts/service.js';
 
-/** Unauthenticated endpoints: health, runtime config, website registration, activation. */
+/** Unauthenticated endpoints: health, runtime config, email sign-up, activation. */
 export function publicRouter(): Router {
   const router = Router();
 
@@ -24,48 +23,31 @@ export function publicRouter(): Router {
   );
 
   // Runtime settings for the SPAs (no secrets).
-  router.get('/public-config', (_req, res) => {
-    const c = config();
-    ok(res, {
-      issuer: c.ISSUER_URL,
-      publicUrl: c.PUBLIC_URL,
-      consoleClientId: CONSOLE_CLIENT_ID,
-      workspaceClientId: WORKSPACE_CLIENT_ID,
-      scope: `openid profile email entitlements ${RESOURCE_SCOPE}`,
-      registrationEnabled: true,
-    });
-  });
-
-  // Applications offered on the registration form (name + clientId only).
   router.get(
-    '/catalog',
+    '/public-config',
     handle(async (_req, res) => {
-      const apps = await Application.find({ isDeleted: false, status: { $in: ['active', 'draft'] } })
-        .select('name clientId description logoUrl')
-        .sort({ name: 1 })
-        .lean();
-      ok(res, apps.map((a) => ({ clientId: a.clientId, name: a.name, description: a.description ?? '', logoUrl: a.logoUrl ?? null })));
+      const c = config();
+      const password = await LoginProvider.findOne({ type: 'password' }).select('enabled allowSignup').lean<{ enabled?: boolean; allowSignup?: boolean }>();
+      ok(res, {
+        issuer: c.ISSUER_URL,
+        publicUrl: c.PUBLIC_URL,
+        consoleClientId: CONSOLE_CLIENT_ID,
+        workspaceClientId: WORKSPACE_CLIENT_ID,
+        scope: `openid profile email entitlements ${RESOURCE_SCOPE}`,
+        signupEnabled: Boolean(password?.enabled && password?.allowSignup),
+      });
     }),
   );
 
-  // FR-REG-01: website sign-up. Always 202 (no account enumeration).
+  // Email sign-up. Always 202 (no account enumeration).
   router.post(
-    '/registrations',
+    '/signup',
     handle(async (req, res) => {
       await consume(rl().registerIp, req.ip ?? 'unknown');
-      const input = parse(registrationSchema, req.body);
-      await submitRegistration(input, req);
-      res.status(202).json({ data: { message: 'Thanks! Please check your inbox to confirm your email address.' } });
-    }),
-  );
-
-  router.post(
-    '/registrations/verify',
-    handle(async (req, res) => {
-      await consume(rl().publicTokenIp, req.ip ?? 'unknown');
-      const { token } = parse(tokenSchema, req.body);
-      await verifyRegistrationEmail(token, req);
-      ok(res, { message: 'Email confirmed. Our team will review your request.' });
+      const input = parse(signupSchema, req.body);
+      const password = await LoginProvider.findOne({ type: 'password' }).select('enabled allowSignup').lean<{ enabled?: boolean; allowSignup?: boolean }>();
+      if (password?.enabled && password.allowSignup) await signup(input, req);
+      res.status(202).json({ data: { message: 'Thanks! Check your inbox for a link to set your password.' } });
     }),
   );
 

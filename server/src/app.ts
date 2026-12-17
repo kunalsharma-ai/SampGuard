@@ -10,9 +10,9 @@ import { interactionRouter } from './modules/interaction/routes.js';
 import { publicRouter } from './modules/public/routes.js';
 import { meRouter } from './modules/me/routes.js';
 import { applicationsRouter } from './modules/admin/applications.js';
-import { registrationsRouter } from './modules/admin/registrations.js';
+import { providersRouter } from './modules/admin/providers.js';
+import { federationRouter } from './modules/federation/routes.js';
 import { usersRouter } from './modules/admin/users.js';
-import { workspacesRouter } from './modules/admin/workspaces.js';
 import { overviewRouter } from './modules/admin/overview.js';
 import { ipBlocksRouter } from './modules/admin/ip-blocks.js';
 import { blockGlobalIps } from './modules/ip-blocks/service.js';
@@ -21,7 +21,8 @@ import { blockGlobalIps } from './modules/ip-blocks/service.js';
  * Express app. Routes (behind the gateway):
  *   /oidc/*                      oidc-provider (discovery, auth, token, jwks, logout, …)
  *   /api/v1/interaction/:uid/*   login/consent interaction (cookie-scoped)
- *   /api/v1/*                    public: health, public-config, catalog, registrations, activation
+ *   /api/v1/federation/callback/:key  return URL for Google, Microsoft, … (one per provider)
+ *   /api/v1/*                    public: health, public-config, signup, activation
  *   /api/v1/me/*                 Super Workspace API (bearer token)
  *   /api/v1/admin/*              Admin Console API (bearer token + console role)
  */
@@ -63,12 +64,12 @@ export function createApp(cfg: Config, provider: Provider): Express {
   api.use(passport.initialize());
 
   api.use('/interaction', interactionRouter(provider));
+  api.use('/federation', federationRouter());
   api.use('/', publicRouter());
   api.use('/me', meRouter());
   api.use('/admin/applications', applicationsRouter());
-  api.use('/admin/registrations', registrationsRouter());
+  api.use('/admin/providers', providersRouter());
   api.use('/admin/users', usersRouter());
-  api.use('/admin/workspaces', workspacesRouter());
   api.use('/admin/ip-blocks', ipBlocksRouter());
   api.use('/admin', overviewRouter());
   api.use(notFound);

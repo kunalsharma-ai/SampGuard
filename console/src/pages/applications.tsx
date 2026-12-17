@@ -4,6 +4,7 @@ import { Alert, Button, Field, Spinner } from '../components/ui';
 import { Badge, Card, Modal, PageHeader, Select, TextArea, errMsg, fmtDate, useLoad } from '../components/kit';
 import { useAuth } from '../lib/auth';
 import { publicConfig } from '../lib/api';
+import type { Provider } from './providers';
 
 export interface Application {
   id: string;
@@ -20,7 +21,11 @@ export interface Application {
   roles: string[];
   allowClientCredentials: boolean;
   secretRotatedAt?: string;
-  workspaces?: number;
+  accessPolicy: 'open' | 'restricted';
+  defaultRole?: string;
+  enabledProviders: string[];
+  users?: number;
+  requests?: number;
   createdAt?: string;
 }
 
@@ -29,6 +34,10 @@ const TYPES = [
   { value: 'spa', label: 'Single-page app (public — PKCE, no secret)' },
   { value: 'native', label: 'Mobile / desktop app (public — PKCE, no secret)' },
   { value: 'machine', label: 'Machine-to-machine (client credentials only)' },
+];
+const POLICIES = [
+  { value: 'restricted', label: 'Restricted — only users an admin gives access (first sign-in creates a request)' },
+  { value: 'open', label: 'Open — anyone who can sign in gets the default role on first use' },
 ];
 const lines = (s: string) =>
   s
@@ -46,7 +55,7 @@ export function ApplicationsPage() {
     <>
       <PageHeader
         title="Applications"
-        description="Every app that signs in through SampGuard. Add a new app here — no code change in SampGuard is needed."
+        description="Consumers — every app that signs people in through SampGuard. Add a new app here; no code change in SampGuard is needed."
         actions={<Button onClick={() => setAdding(true)}>+ Add Application</Button>}
       />
       {error && <Alert>{error}</Alert>}
@@ -65,7 +74,9 @@ export function ApplicationsPage() {
               <p className="mt-2 text-sm text-slate-600">{a.description || '—'}</p>
               <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                 <span>{a.type}</span>
-                <span>{a.workspaces ?? 0} workspace(s)</span>
+                <span>{a.accessPolicy === 'open' ? 'open to all' : 'restricted'}</span>
+                <span>{a.users ?? 0} user(s)</span>
+                {(a.requests ?? 0) > 0 && <span className="font-semibold text-amber-700">{a.requests} request(s)</span>}
                 <span>{a.redirectUris.length} redirect URI(s)</span>
               </div>
             </Card>
@@ -89,7 +100,7 @@ export function ApplicationsPage() {
 
 function AddAppModal({ onClose, onCreated }: { onClose: () => void; onCreated: (a: Application, secret: string | null) => void }) {
   const { call } = useAuth();
-  const [f, setF] = useState({ name: '', clientId: '', description: '', type: 'web', launchUrl: '', redirectUris: '', postLogoutRedirectUris: '', roles: 'Admin, User' });
+  const [f, setF] = useState({ name: '', clientId: '', description: '', type: 'web', launchUrl: '', redirectUris: '', postLogoutRedirectUris: '', roles: 'Admin, User', accessPolicy: 'restricted' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
@@ -109,6 +120,7 @@ function AddAppModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
           redirectUris: lines(f.redirectUris),
           postLogoutRedirectUris: lines(f.postLogoutRedirectUris),
           roles: lines(f.roles),
+          accessPolicy: f.accessPolicy,
         }),
       });
       onCreated({ ...res.application, id: (res.application as unknown as { _id?: string })._id ?? res.application.id }, res.clientSecret);
@@ -149,6 +161,9 @@ function AddAppModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
         )}
         <div className="sm:col-span-2">
           <Field label="Roles in this app (comma separated)" value={f.roles} onChange={(e) => set('roles')(e.target.value)} hint="Sent to the app in the app_roles claim" />
+        </div>
+        <div className="sm:col-span-2">
+          <Select label="Who can use it" value={f.accessPolicy} onChange={set('accessPolicy')} options={POLICIES} />
         </div>
         <div className="flex justify-end gap-2 sm:col-span-2">
           <Button variant="ghost" onClick={onClose}>
@@ -191,7 +206,7 @@ function SecretModal({ app, secret, onClose }: { app: Application; secret: strin
         </Button>
         <Button onClick={onClose}>Done</Button>
       </div>
-      <p className="mt-4 text-xs text-slate-500">The app starts as “draft”. Set it to “active” when it is ready, then give workspaces access to it.</p>
+      <p className="mt-4 text-xs text-slate-500">The app starts as “draft”. Set it to “active” when it is ready. Then choose its login methods and give users access (or make it open).</p>
     </Modal>
   );
 }
@@ -204,6 +219,7 @@ export function ApplicationDetailPage() {
   const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [providers] = useLoad<Provider[]>('/admin/providers');
 
   if (error) return <Alert>{error}</Alert>;
   if (!app) return <Spinner />;
@@ -218,6 +234,9 @@ export function ApplicationDetailPage() {
     postLogoutRedirectUris: app.postLogoutRedirectUris.join('\n'),
     backchannelLogoutUri: app.backchannelLogoutUri ?? '',
     roles: app.roles.join(', '),
+    accessPolicy: app.accessPolicy ?? 'restricted',
+    defaultRole: app.defaultRole ?? '',
+    enabledProviders: (app.enabledProviders ?? []).join(','),
   };
   const set = (k: string) => (v: string) => setEdit({ ...form, [k]: v });
 
@@ -237,6 +256,9 @@ export function ApplicationDetailPage() {
           postLogoutRedirectUris: lines(form.postLogoutRedirectUris ?? ''),
           backchannelLogoutUri: form.backchannelLogoutUri,
           roles: lines(form.roles ?? ''),
+          accessPolicy: form.accessPolicy,
+          defaultRole: form.defaultRole || undefined,
+          enabledProviders: lines(form.enabledProviders ?? ''),
         }),
       });
       setEdit(null);
@@ -314,6 +336,47 @@ export function ApplicationDetailPage() {
           <div className="sm:col-span-2">
             <Field label="Roles (comma separated)" value={form.roles} onChange={(e) => set('roles')(e.target.value)} />
           </div>
+        </div>
+        <h2 className="mt-8 font-semibold">Access</h2>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <Select label="Who can use it" value={form.accessPolicy ?? 'restricted'} onChange={set('accessPolicy')} options={POLICIES} />
+          </div>
+          <Select
+            label="Default role (open apps and approvals)"
+            value={form.defaultRole ?? ''}
+            onChange={set('defaultRole')}
+            options={[{ value: '', label: `First role (${lines(form.roles ?? '')[0] ?? '—'})` }, ...lines(form.roles ?? '').map((r) => ({ value: r, label: r }))]}
+          />
+          <div className="flex items-end gap-4 text-sm">
+            <Link className="font-semibold text-brand-600 hover:underline" to={`/users?app=${app.clientId}`}>
+              {app.users ?? 0} user(s)
+            </Link>
+            <Link className="font-semibold text-amber-700 hover:underline" to={`/users?app=${app.clientId}&access=requested`}>
+              {app.requests ?? 0} pending request(s)
+            </Link>
+          </div>
+        </div>
+        <h2 className="mt-8 font-semibold">Login methods shown on this app's sign-in page</h2>
+        <p className="mt-1 text-xs text-slate-500">None ticked = every login method that is switched on. Manage the methods themselves under Login methods.</p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          {!providers && <Spinner />}
+          {providers?.map((p) => {
+            const chosen = lines(form.enabledProviders ?? '');
+            const on = chosen.includes(p.key);
+            return (
+              <label key={p.key} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ${on ? 'bg-brand-50 ring-brand-500' : 'ring-slate-200'}`}>
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-brand-600"
+                  checked={on}
+                  onChange={(e) => set('enabledProviders')((e.target.checked ? [...chosen, p.key] : chosen.filter((k) => k !== p.key)).join(','))}
+                />
+                {p.displayName}
+                {!p.enabled && <span className="text-xs text-slate-400">(off)</span>}
+              </label>
+            );
+          })}
         </div>
         <div className="mt-6 flex items-center justify-between">
           <p className="text-xs text-slate-500">Secret last generated: {fmtDate(app.secretRotatedAt)}</p>

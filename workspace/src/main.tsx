@@ -5,7 +5,7 @@ import './index.css';
 import { userManager } from './lib/auth';
 import { AuthLayout, Alert, Spinner } from './components/ui';
 import { NoAccessPage, SignInPage } from './pages/signin';
-import { RegisterPage, VerifyEmailPage } from './pages/register';
+import { RegisterPage } from './pages/register';
 import { ActivatePage } from './pages/activate';
 import { HomePage } from './pages/home';
 
@@ -55,7 +55,6 @@ const router = createBrowserRouter([
   { path: '/signin', element: <SignInPage /> },
   { path: '/no-access', element: <NoAccessPage /> },
   { path: '/register', element: <RegisterPage /> },
-  { path: '/verify-email', element: <VerifyEmailPage /> },
   { path: '/activate', element: <ActivatePage /> },
   { path: '/callback', element: <CallbackPage /> },
   { path: '/signed-out', element: <SignedOutPage /> },

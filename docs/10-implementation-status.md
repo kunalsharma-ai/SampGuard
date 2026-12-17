@@ -4,6 +4,8 @@ Version 0.1 · 3 Dec 2026 · Related: [FRD](02-FRD.md) · [Milestones](06-milest
 
 This page says exactly what is built, what was verified, and what is still to do.
 
+> **v0.2 (10 Dec 2026): scope changed.** Workspaces, registration approvals, entitlements and the 4 console roles described below were removed. Read [11 — Providers & Consumers](11-providers-consumers.md) for the current model, API and migration notes. The sections below describe v0.1 and are kept for history.
+
 ## 1. What is built (v0.1)
 
 | Area | Built | FR IDs |

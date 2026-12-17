@@ -4,7 +4,7 @@ This file tells AI coding agents (Claude Code, Codex, Cursor, Copilot, etc.) how
 
 ## 1. What this project is
 
-SampGuard is the **central identity provider (IdP)** for all Sampledge apps (SampForce, SampBidx, SampCrew, SampCode, SampConnect, SampTrek, SampAudience, Talk2Tax, future apps). It issues OIDC/OAuth 2.1 tokens, federates SAML/OIDC/LDAP/social logins, enforces app entitlements, and runs the Admin Console and Super Workspace.
+SampGuard is the **central identity provider (IdP)**. Scope: **providers** (login methods), **consumers** (apps / OIDC clients), **users** (identity + per-app access) and internal **admins** — no companies/workspaces, no B2B/B2C or app-specific business logic. It is the IdP for all Sampledge apps (SampForce, SampBidx, SampCrew, SampCode, SampConnect, SampTrek, SampAudience, Talk2Tax, future apps). It issues OIDC/OAuth 2.1 tokens, federates SAML/OIDC/LDAP/social logins, enforces per-app access (open or restricted apps), and runs the Admin Console and Super Workspace.
 
 **It is security-critical. A bug here can expose every Sampledge app at once.**
 
@@ -63,7 +63,7 @@ No monorepo tooling (no Turbo, Nx, npm/yarn/pnpm workspaces). Each folder has it
 
 - TypeScript `strict: true`; no `any` without a comment explaining why.
 - API routes under `/api/v1/...`; admin routes under `/api/v1/admin/...`; validate input with `zod` at the route boundary.
-- Response shape: `{ data, meta }` on success; `{ error: { code, message } }` on failure. Error `code` values are stable strings (e.g. `ENTITLEMENT_DENIED`).
+- Response shape: `{ data, meta }` on success; `{ error: { code, message } }` on failure. Error `code` values are stable strings (e.g. `ACCESS_DENIED`).
 - Files: `kebab-case.ts`; classes `PascalCase`; functions/vars `camelCase`; Mongo collections plural `snake_case`.
 - One module per domain: `server/src/modules/<domain>/{model,service,controller,routes,schemas}.ts`.
 - Business logic in services, not in routes or controllers.

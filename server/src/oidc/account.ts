@@ -1,7 +1,7 @@
 import type { FindAccount } from 'oidc-provider';
 import { Types } from 'mongoose';
 import { User, type UserDoc } from '../models/user.js';
-import { checkAccess } from '../modules/entitlements/service.js';
+import { checkAccess } from '../modules/access/service.js';
 import { ipIndex, recordHit } from '../modules/ip-blocks/service.js';
 
 /** Routes where the caller is the user's browser (not an app server). */
@@ -34,7 +34,8 @@ export const findAccount: FindAccount = async (ctx, sub) => {
   }
 
   const clientId = ctx.oidc?.client?.clientId;
-  const decision = clientId ? await checkAccess(user, clientId) : undefined;
+  // Sign-in time (browser): first use of an open app is recorded; refresh/token calls only check.
+  const decision = clientId ? await checkAccess(user, clientId, { record: Boolean(ctx.oidc && BROWSER_ROUTES.has(ctx.oidc.route)) }) : undefined;
   if (decision && !decision.allowed) return undefined;
 
   return {
@@ -46,8 +47,7 @@ export const findAccount: FindAccount = async (ctx, sub) => {
         email_verified: Boolean(user.emailVerified),
         name: user.name,
         updated_at: Math.floor(new Date(user.get('updatedAt') ?? Date.now()).getTime() / 1000),
-        workspace_id: decision?.workspaceId,
-        workspace_role: decision?.workspaceRole,
+        picture: user.avatarUrl ?? undefined,
         app_roles: decision?.roles ?? [],
       };
     },
@@ -62,8 +62,6 @@ export async function accessTokenClaims(accountId: string, clientId: string) {
   if (!decision.allowed) return undefined;
   return {
     email: user.email,
-    workspace_id: decision.workspaceId,
-    workspace_role: decision.workspaceRole,
     app_roles: decision.roles,
   };
 }

@@ -3,16 +3,13 @@ import type { AuthConnector } from './types.js';
 import { passwordConnector } from './password.js';
 
 /**
- * Registered login methods. Add new connectors here (Google, Microsoft, SAML,
- * LDAP, email OTP …) — see Developer Guide §7. Enable/disable per workspace or
- * app is planned (FR-LM-10); today every registered connector is enabled.
+ * Passport strategies for credential-based methods (email + password).
+ * Redirect-based providers (Google, Microsoft, LinkedIn, Apple, Facebook,
+ * GitHub, X, Zoho, company OIDC) are configured in the database
+ * (login_providers) and handled by modules/federation — see Developer Guide §7.
  */
 const connectors: AuthConnector[] = [passwordConnector];
 
 export function registerConnectors(): void {
   for (const c of connectors) passport.use(c.id, c.strategy());
-}
-
-export function enabledConnectors(): Pick<AuthConnector, 'id' | 'label' | 'type'>[] {
-  return connectors.map(({ id, label, type }) => ({ id, label, type }));
 }

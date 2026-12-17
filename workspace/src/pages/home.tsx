@@ -2,15 +2,17 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { User } from 'oidc-client-ts';
 import { api, ApiError, post } from '../lib/api';
 import { currentUser, signIn, signOut } from '../lib/auth';
+import { startErrorMessage } from '../lib/start-error';
 import { strength } from './activate';
-import { Alert, Button, Field, Logo, Spinner } from '../components/ui';
+import { Alert, AuthLayout, Button, Field, Logo, Spinner } from '../components/ui';
 
 interface Me {
   id: string;
   email: string;
   name: string;
   consoleRole: string | null;
-  workspaces: { id: string; name: string; role: string; plan: string }[];
+  avatarUrl: string | null;
+  logins: { provider: string; email: string | null; linkedAt: string; lastUsedAt: string | null }[];
 }
 interface LauncherApp {
   clientId: string;
@@ -31,10 +33,15 @@ export function HomePage() {
   const [apps, setApps] = useState<LauncherApp[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showPw, setShowPw] = useState(false);
+  const [startError, setStartError] = useState<ReturnType<typeof startErrorMessage> | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    currentUser().then((u) => (u ? setUser(u) : void signIn('/')));
-  }, []);
+    // Not signed in → go to the SampGuard sign-in screen. Any failure is shown (it used to leave the spinner forever).
+    currentUser()
+      .then((u) => (u ? setUser(u) : signIn('/')))
+      .catch((e: unknown) => setStartError(startErrorMessage(e)));
+  }, [attempt]);
 
   const load = useCallback(async (u: User) => {
     try {
@@ -51,6 +58,22 @@ export function HomePage() {
     if (user) void load(user);
   }, [user, load]);
 
+  if (!user && startError)
+    return (
+      <AuthLayout title={startError.title}>
+        <Alert>{startError.message}</Alert>
+        {startError.detail && <p className="mt-3 break-words text-xs text-slate-400">{startError.detail}</p>}
+        <Button
+          className="mt-6"
+          onClick={() => {
+            setStartError(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Try again
+        </Button>
+      </AuthLayout>
+    );
   if (!user || (!me && !error)) return <Spinner label="Opening your workspace…" />;
 
   const firstName = me?.name.split(' ')[0] ?? '';
@@ -81,13 +104,8 @@ export function HomePage() {
           <>
             <h1 className="text-3xl font-bold tracking-tight">Welcome back, {firstName} 👋</h1>
             <p className="mt-2 text-slate-600">
-              {me.workspaces.length > 0 ? (
-                <>
-                  {me.workspaces.map((w) => w.name).join(', ')} · {me.email}
-                </>
-              ) : (
-                me.email
-              )}
+              {me.email}
+              {me.logins.length > 0 && <> · also signs in with {me.logins.map((l) => l.provider).join(', ')}</>}
             </p>
 
             <section className="mt-10" aria-labelledby="apps-h">
@@ -97,7 +115,7 @@ export function HomePage() {
               {apps && apps.length === 0 && (
                 <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
                   <p className="font-semibold">No apps yet</p>
-                  <p className="mt-1 text-sm text-slate-500">When your administrator gives you access to a Sampledge app, it will appear here.</p>
+                  <p className="mt-1 text-sm text-slate-500">Apps you have access to appear here. Open an app's sign-in to request access, or ask an administrator.</p>
                 </div>
               )}
               <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

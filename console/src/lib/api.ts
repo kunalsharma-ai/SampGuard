@@ -40,8 +40,12 @@ export interface PublicConfig {
   consoleClientId: string;
   workspaceClientId: string;
   scope: string;
-  registrationEnabled: boolean;
+  signupEnabled: boolean;
 }
 
 let cfg: Promise<PublicConfig> | undefined;
-export const publicConfig = () => (cfg ??= api<PublicConfig>('/public-config'));
+export const publicConfig = () =>
+  (cfg ??= api<PublicConfig>('/public-config').catch((e: unknown) => {
+    cfg = undefined; // do not cache a failure: "Try again" must really try again
+    throw e;
+  }));

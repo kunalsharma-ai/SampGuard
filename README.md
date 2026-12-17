@@ -6,11 +6,11 @@ SampGuard is the central identity and access platform for SampForce, SampBidx, S
 
 - **Single Sign-On (SSO)** across all apps through one connector (OpenID Connect / OAuth 2.1)
 - **Multi-protocol support**: OIDC, OAuth 2.1, SAML 2.0, LDAP / Active Directory, social logins, passkeys, MFA, SCIM provisioning
-- **Admin Console**: applications registry, users, workspaces, entitlements, login-method controls, audit logs, overview dashboard
-- **Super Workspace**: the client-facing launcher that shows every app a user is entitled to
-- **Website onboarding**: sign-ups from sampledge.com land in an approval queue and become accounts with app access
+- **Admin Console**: three things to manage — **Login methods** (providers: email & password, Google, Microsoft, LinkedIn, Apple, Facebook, GitHub, X, Zoho, any OIDC company login), **Applications** (consumers / OIDC clients, each open or restricted), and **Users & Admins** (identity, per-app access, console roles) — plus IP blocking, audit log and overview
+- **Super Workspace**: the sign-in page for every app and a launcher that shows the apps a user can use
+- **Sign-up**: optional email sign-up (name + email → set-password link), or sign-up through any social / company login that allows it
 
-> Status: **v0.1** — identity server, Admin Console and Super Workspace are implemented. See [Implementation Status](docs/10-implementation-status.md) for what is built, verified and next. See [`docs/`](docs/README.md).
+> Status: **v0.2** (providers + consumers scope — see [docs/11](docs/11-providers-consumers.md)) — identity server, Admin Console and Super Workspace are implemented. See [Implementation Status](docs/10-implementation-status.md) for what is built, verified and next. See [`docs/`](docs/README.md).
 
 ## Documentation
 
@@ -83,7 +83,7 @@ Then open `PUBLIC_URL/admin/` and sign in with the bootstrap admin. Full checkli
 | URL | What |
 |---|---|
 | `/` | Super Workspace — app launcher; also the sign-in screen for every app |
-| `/register` | Website sign-up form (link it from sampledge.com) |
+| `/register` | Email sign-up (shown only when the email & password method allows sign-up) |
 | `/admin/` | Admin Console |
 | `/oidc/.well-known/openid-configuration` | OIDC discovery for connecting apps |
 

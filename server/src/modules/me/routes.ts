@@ -10,8 +10,7 @@ import { handle, ok } from '../../lib/http.js';
 import { requireToken } from '../../middleware/require-token.js';
 import { WORKSPACE_CLIENT_ID } from '../../oidc/built-in-clients.js';
 import { Application } from '../../models/application.js';
-import { Workspace } from '../../models/workspace.js';
-import { entitledClientIds } from '../entitlements/service.js';
+import { accessibleApps } from '../access/service.js';
 
 /** Super Workspace API (token issued to sampguard-workspace). */
 export function meRouter(): Router {
@@ -22,20 +21,13 @@ export function meRouter(): Router {
     '/',
     handle(async (req, res) => {
       const user = req.auth!.user;
-      const wsIds = user.memberships.map((m) => m.workspaceId);
-      const workspaces = await Workspace.find({ _id: { $in: wsIds }, isDeleted: false }).select('name slug plan').lean();
       ok(res, {
         id: String(user._id),
         email: user.email,
         name: user.name,
+        avatarUrl: user.avatarUrl ?? null,
         consoleRole: user.consoleRole ?? null,
-        workspaces: workspaces.map((w) => ({
-          id: String(w._id),
-          name: w.name,
-          slug: w.slug,
-          plan: w.plan,
-          role: user.memberships.find((m) => String(m.workspaceId) === String(w._id))?.role ?? 'member',
-        })),
+        logins: user.identities.map((i) => ({ provider: i.provider, email: i.email ?? null, linkedAt: i.linkedAt, lastUsedAt: i.lastUsedAt ?? null })),
       });
     }),
   );
@@ -44,7 +36,7 @@ export function meRouter(): Router {
   router.get(
     '/apps',
     handle(async (req, res) => {
-      const access = await entitledClientIds(req.auth!.user);
+      const access = await accessibleApps(req.auth!.user);
       const apps = await Application.find({ clientId: { $in: [...access.keys()] }, isDeleted: false, status: { $in: ['active', 'maintenance'] } })
         .select('name clientId description logoUrl launchUrl status')
         .sort({ name: 1 })
@@ -58,7 +50,7 @@ export function meRouter(): Router {
           logoUrl: a.logoUrl ?? null,
           launchUrl: a.launchUrl ?? null,
           status: a.status,
-          roles: access.get(a.clientId)?.roles ?? [],
+          roles: access.get(a.clientId) ?? [],
         })),
       );
     }),

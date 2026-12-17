@@ -10,7 +10,7 @@ export interface ProviderOptions {
   cookieKeys: string[];
   adapter: new (name: string) => Adapter;
   findAccount: FindAccount;
-  /** Extra claims for JWT access tokens (workspace, roles). */
+  /** Extra claims for JWT access tokens (email, app roles). */
   accessTokenClaims?: (accountId: string, clientId: string) => Promise<Record<string, unknown> | undefined>;
   production: boolean;
   /** Number of trusted reverse proxies in front of the server (same as Express TRUST_PROXY). */
@@ -37,8 +37,8 @@ export function createProvider(opts: ProviderOptions): Provider {
     claims: {
       openid: ['sub'],
       email: ['email', 'email_verified'],
-      profile: ['name', 'updated_at'],
-      entitlements: ['workspace_id', 'workspace_role', 'app_roles'],
+      profile: ['name', 'picture', 'updated_at'],
+      entitlements: ['app_roles'],
     },
     // 'access' is a RESOURCE scope (see resourceIndicators), not an OIDC scope.
     scopes: ['openid', 'offline_access', 'email', 'profile', 'entitlements'],

@@ -1,6 +1,7 @@
 import { config } from './config/index.js';
 import { logger } from './lib/logger.js';
 import { deriveKey } from './lib/crypto.js';
+import { setMasterKey } from './lib/secrets.js';
 import { connectMongo, mongoDb } from './db/mongo.js';
 import { connectRedis } from './db/redis.js';
 import { closeBus, connectBus } from './events/bus.js';
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
   const cfg = config();
   logger.level = cfg.LOG_LEVEL;
   const masterKey = deriveKey(cfg.MASTER_KEY);
+  setMasterKey(masterKey);
 
   await connectMongo(cfg.MONGODB_URI);
   connectRedis(cfg.REDIS_URL);

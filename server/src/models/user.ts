@@ -1,19 +1,27 @@
 import mongoose, { Schema, type InferSchemaType, type HydratedDocument, type Types } from 'mongoose';
 
 export const USER_STATUSES = ['pending_activation', 'active', 'locked', 'disabled'] as const;
-export const WORKSPACE_ROLES = ['owner', 'admin', 'member'] as const;
-export const CONSOLE_ROLES = ['super_admin', 'security_admin', 'support_admin', 'read_only'] as const;
+/** Internal admins of SampGuard itself. Everyone else has consoleRole = null. */
+export const CONSOLE_ROLES = ['super_admin', 'admin', 'viewer'] as const;
 export type ConsoleRole = (typeof CONSOLE_ROLES)[number];
 
-const membershipSchema = new Schema(
+/** A linked external login (Google, Microsoft, …). One user can have several. */
+const identitySchema = new Schema(
   {
-    workspaceId: { type: Schema.Types.ObjectId, ref: 'workspaces', required: true },
-    role: { type: String, enum: WORKSPACE_ROLES, default: 'member' },
+    provider: { type: String, required: true }, // LoginProvider.key
+    subject: { type: String, required: true }, // the provider's stable user id
+    email: { type: String, lowercase: true, trim: true },
+    emailVerified: { type: Boolean, default: false },
+    linkedAt: { type: Date, default: () => new Date() },
+    lastUsedAt: { type: Date },
   },
   { _id: false },
 );
 
 /**
+ * A person who can sign in. Business data (companies, panels, profile fields)
+ * belongs to the consumer apps, not here.
+ *
  * Users are modelled with plain Mongoose (not express-web-tools) because admin
  * screens must list disabled users and the CRUD helper always filters isActive.
  * passwordHash is never selected by default and never returned by the API.
@@ -26,7 +34,8 @@ const userSchema = new Schema(
     status: { type: String, enum: USER_STATUSES, default: 'pending_activation', index: true },
     emailVerified: { type: Boolean, default: false },
     passwordHash: { type: String, select: false },
-    memberships: { type: [membershipSchema], default: [] },
+    avatarUrl: { type: String, trim: true, maxlength: 1000 },
+    identities: { type: [identitySchema], default: [] },
     consoleRole: { type: String, enum: [...CONSOLE_ROLES, null], default: null },
     activation: {
       tokenHash: { type: String, select: false },
@@ -39,7 +48,7 @@ const userSchema = new Schema(
 );
 
 userSchema.index({ email: 1 }, { unique: true });
-userSchema.index({ 'memberships.workspaceId': 1 });
+userSchema.index({ 'identities.provider': 1, 'identities.subject': 1 }, { unique: true, partialFilterExpression: { 'identities.subject': { $exists: true } } });
 userSchema.index({ 'activation.tokenHash': 1 }, { sparse: true });
 
 userSchema.set('toJSON', {
